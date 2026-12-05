@@ -102,6 +102,10 @@ a { color: var(--ink); }
 }
 .card h3 { margin: 0 0 4px; font-weight: normal; font-size: 26px; }
 .card p { margin: 0; color: var(--soft); }
+.card.link { display: block; text-decoration: none; color: inherit; }
+.card.link h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.globe-link { margin: 14px 0 0; font-size: 20px; }
+.globe-link a { color: var(--ink); }
 .card .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); margin-right: 8px; vertical-align: 2px; }
 
 /* ---------- socials ---------- */

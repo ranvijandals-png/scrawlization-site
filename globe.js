@@ -1,0 +1,880 @@
+// The live Globe: one shared world where every player's Scrawlies grow a
+// civilization on their own. This page only watches. The globe itself is
+// drawn by WebGL from a small picture of who owns every cell; Scrawlies,
+// wonders and labels are drawn on a canvas on top.
+(function () {
+  "use strict";
+
+  var SERVER = "https://scrawlization.tailb4c0ae.ts.net";
+  try {
+    var q = new URLSearchParams(location.search).get("server");
+    if (q && /^(https:\/\/[a-z0-9.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?$/i.test(q)) SERVER = q;
+  } catch (e) {}
+
+  var INK = "#1d2b53", CARD = "#fffdf5", SOFT = "#5b6687", GOLD = "#ffd23f";
+  var RUIN = "#8a8f9e", WAR = "#d63c2f", TRADE = "#c99a2e", STONE = "#b8862b", STEEL = "#8d97ad";
+  var LAND = rgb("dfe8b8"), SEA = rgb("bcd9ee");
+  var MAX_SPRITES = 30, MAX_DOTS = 400;
+
+  var stage = document.getElementById("stage");
+  var glc = document.getElementById("sphere");
+  var oc = document.getElementById("over");
+  var ctx = oc.getContext("2d");
+  var statsEl = document.getElementById("stats");
+  var newsEl = document.getElementById("news");
+  var toastEl = document.getElementById("toast");
+  var dim = document.getElementById("dim");
+  var cardEl = document.getElementById("card");
+  var cardRow = document.getElementById("card-row");
+
+  var g = null, civs = [], civById = new Map(), ruinAt = new Map(), projects = [], cells = null;
+  var faces = new Map(), asked = new Set();
+  var lon0 = 0, lat0 = 0.35, zoom = 1, turnTo = null, spinIdle = 0, t0 = performance.now(), T = 0;
+  var W = 1, H = 1, dpr = 1;
+  var picked = [], dots = [], shown = [], marks = [], pickAt = 0;
+  var refreshAt = 0, busy = false, toastTimer = 0;
+
+  // ------------------------------------------------------------ colours
+
+  function rgb(h) { return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+  function mix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+  function civColour(hex, id) {
+    var c = hex !== "fffdf5" && /^[0-9a-f]{6}$/i.test(hex) ? mix(LAND, rgb(hex), 0.55) : rgb("f4efe0");
+    var k = ((id * 2654435761) % 1000) / 1000;
+    return k > 0.5 ? mix(c, [255, 255, 255], k * 0.12) : mix(c, [0, 0, 0], k * 0.12);
+  }
+
+  // ------------------------------------------------------------ WebGL globe
+
+  var gl = glc.getContext("webgl2", { premultipliedAlpha: false, antialias: false });
+  var prog = null, idsTex = null, palTex = null, U = {};
+  var VS = "#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
+  var FS = [
+    "#version 300 es",
+    "precision highp float; precision highp int;",
+    "uniform sampler2D ids; uniform sampler2D pal;",
+    "uniform vec2 size; uniform vec2 centre; uniform float radius; uniform float lon0; uniform float lat0; uniform int mine;",
+    "out vec4 o;",
+    "const vec3 ink = vec3(0.114, 0.169, 0.325);",
+    "int cellAt(ivec2 p, ivec2 sz){ p.x = (p.x % sz.x + sz.x) % sz.x; p.y = clamp(p.y, 0, sz.y - 1);",
+    "  vec2 rg = texelFetch(ids, p, 0).rg; return int(rg.r * 255. + .5) + int(rg.g * 255. + .5) * 256; }",
+    "void main(){",
+    "  vec2 px = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);",
+    "  vec2 q = (px - centre) / radius; q.y = -q.y; float d = length(q); float e = 1. / radius;",
+    "  if (d > 1.) {",
+    "    float a = 1. - smoothstep(1. + 2. * e, 1. + 3.5 * e, d);",
+    "    vec2 sh = (px - centre - vec2(6., 8.)) / radius; float s = length(sh) < 1. ? .15 : 0.;",
+    "    o = vec4(ink, max(a, s)); return; }",
+    "  float z = sqrt(max(0., 1. - d * d));",
+    "  float y0 = q.y * cos(lat0) + z * sin(lat0); float z0 = -q.y * sin(lat0) + z * cos(lat0);",
+    "  float lat = asin(clamp(y0, -1., 1.)); float lon = atan(q.x, z0) + lon0;",
+    "  ivec2 sz = textureSize(ids, 0);",
+    "  vec2 uv = vec2(fract((lon + 3.14159265) / 6.2831853), (1.5707963 - lat) / 3.14159265);",
+    "  ivec2 p = ivec2(floor(uv * vec2(sz)));",
+    "  int v = cellAt(p, sz); ivec2 ps = textureSize(pal, 0);",
+    "  vec4 col = texelFetch(pal, ivec2(v % ps.x, v / ps.x), 0);",
+    "  float cellPx = radius * z * 6.2832 / float(sz.x);",
+    "  int ce = cellAt(p + ivec2(1, 0), sz), cw = cellAt(p + ivec2(-1, 0), sz), cn = cellAt(p + ivec2(0, -1), sz), cs = cellAt(p + ivec2(0, 1), sz);",
+    "  bool edge = ce != v || cw != v || cn != v || cs != v;",
+    "  if (edge && cellPx > 1.5) {",
+    "    if (v >= 3) { if (v == mine) col.rgb = vec3(1., .82, .25); else col.rgb *= .62; }",
+    "    else if (v >= 1 && (ce == 0 || cw == 0 || cn == 0 || cs == 0)) col.rgb = mix(col.rgb, ink, .35); }",
+    "  col.rgb *= .8 + .2 * z;",
+    "  float a = 1. - smoothstep(1. - 2.5 * e, 1. - e, d);",
+    "  o = vec4(mix(ink, col.rgb, a), 1.); }"
+  ].join("\n");
+
+  function setupGL() {
+    if (!gl) return false;
+    function sh(type, src) {
+      var s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    }
+    try {
+      prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    } catch (e) {
+      console.error(e);
+      return false;
+    }
+    gl.useProgram(prog);
+    var buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    var loc = gl.getAttribLocation(prog, "p");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    ["ids", "pal", "size", "centre", "radius", "lon0", "lat0", "mine"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    gl.uniform1i(U.ids, 0);
+    gl.uniform1i(U.pal, 1);
+    gl.uniform1i(U.mine, -1);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    idsTex = makeTex(gl.TEXTURE0);
+    palTex = makeTex(gl.TEXTURE1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, 1, 1, 0, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array([0, 0]));
+    gl.activeTexture(gl.TEXTURE1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([SEA[0], SEA[1], SEA[2], 255]));
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    return true;
+  }
+
+  function makeTex(unit) {
+    var t = gl.createTexture();
+    gl.activeTexture(unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  function uploadMap() {
+    var w = g.w, h = g.h;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, idsTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, w, h, 0, gl.RG, gl.UNSIGNED_BYTE, cells);
+    var n = civs.length + 3, pw = 256, ph = Math.max(1, Math.ceil(n / pw));
+    var pal = new Uint8Array(pw * ph * 4);
+    function put(i, c) { pal[i * 4] = c[0]; pal[i * 4 + 1] = c[1]; pal[i * 4 + 2] = c[2]; pal[i * 4 + 3] = 255; }
+    put(0, SEA);
+    put(1, LAND);
+    put(2, mix(LAND, [0, 0, 0], 0.12));
+    civs.forEach(function (c, i) { put(i + 3, civColour(c.col, c.id)); });
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, palTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, pw, ph, 0, gl.RGBA, gl.UNSIGNED_BYTE, pal);
+  }
+
+  // ------------------------------------------------------------ geometry
+
+  function centre() { return [W / 2, H / 2]; }
+  function baseR() { return Math.min(W, H) * 0.44; }
+  function radius() { return baseR() * zoom; }
+  function cellLL(c) { return [90 - (Math.floor(c / g.w) + 0.5) * 180 / g.h, -180 + ((c % g.w) + 0.5) * 360 / g.w]; }
+  function vec(lat, lon) {
+    var la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
+    return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
+  }
+  function cellV(c) { var ll = cellLL(c); return vec(ll[0], ll[1]); }
+  // where a direction at height h (1 = the ground) lands on screen; [x, y, z], z > 0 faces us
+  function projV(v, h) {
+    var x = v[0] * Math.cos(lon0) - v[2] * Math.sin(lon0);
+    var z = v[2] * Math.cos(lon0) + v[0] * Math.sin(lon0);
+    var y2 = v[1] * Math.cos(lat0) - z * Math.sin(lat0);
+    var z2 = v[1] * Math.sin(lat0) + z * Math.cos(lat0);
+    var c = centre(), r = radius() * (h || 1);
+    return [c[0] + x * r, c[1] - y2 * r, z2];
+  }
+  function projCell(c) { return projV(cellV(c), 1); }
+  function hidden(q) {
+    var c = centre();
+    return q[2] < 0 && Math.hypot(q[0] - c[0], q[1] - c[1]) < radius();
+  }
+  function cellAt(px, py) {
+    var c = centre(), r = radius();
+    var x = (px - c[0]) / r, y = -(py - c[1]) / r;
+    if (x * x + y * y > 1) return -1;
+    var z = Math.sqrt(1 - x * x - y * y);
+    var y0 = y * Math.cos(lat0) + z * Math.sin(lat0), z0 = -y * Math.sin(lat0) + z * Math.cos(lat0);
+    var lat = Math.asin(Math.max(-1, Math.min(1, y0))) * 180 / Math.PI;
+    var lon = (Math.atan2(x, z0) + lon0) * 180 / Math.PI;
+    lon = ((lon + 180) % 360 + 360) % 360 - 180;
+    var j = Math.min(g.h - 1, Math.max(0, Math.floor((90 - lat) / 180 * g.h)));
+    var i = Math.min(g.w - 1, Math.max(0, Math.floor((lon + 180) / 360 * g.w)));
+    return j * g.w + i;
+  }
+  function valueAt(cell) { return cell < 0 || !cells ? 0 : cells[cell * 2] | (cells[cell * 2 + 1] << 8); }
+  function norm(v) { var l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+  function rot(v, axis, a) {
+    var c = Math.cos(a), s = Math.sin(a), x = v[0], y = v[1], z = v[2];
+    if (axis === "x") return [x, y * c - z * s, y * s + z * c];
+    return [x * c + z * s, y, -x * s + z * c];
+  }
+
+  // ------------------------------------------------------------ talking to the server
+
+  function api(path) {
+    return fetch(SERVER + path, { cache: "no-store" }).then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok) throw new Error((d && d.error) || "The Globe had a problem.");
+        return d;
+      });
+    });
+  }
+
+  function refresh() {
+    if (busy) return;
+    busy = true;
+    api("/api/globe").then(function (d) {
+      busy = false;
+      take(d);
+      refreshAt = performance.now() + Math.max(30, (d.tick || 180) * 0.5) * 1000;
+    }).catch(function () {
+      busy = false;
+      statsEl.textContent = "The Globe is napping. Trying again soon...";
+      refreshAt = performance.now() + 30000;
+    });
+  }
+
+  function take(d) {
+    if (!d || typeof d.map !== "string") return;
+    var raw = atob(d.map);
+    if (raw.length !== d.w * d.h * 2) return;
+    g = d;
+    cells = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) cells[i] = raw.charCodeAt(i);
+    civs = [];
+    civById.clear();
+    (d.civs || []).forEach(function (a) {
+      var c = { id: a[0], n: a[1], r: a[2], e: a[3], pop: a[4], home: a[5], col: a[6], towns: a[7], wild: a[8] === 1, cells: a[9] };
+      c.en = (d.eras || [])[c.e] || "";
+      civs.push(c);
+      civById.set(c.id, c);
+    });
+    ruinAt.clear();
+    (d.ruins || []).forEach(function (r) { ruinAt.set(r[0], r); });
+    projects = (d.projects || []).filter(function (a) { return a.length >= 10; }).map(function (a) {
+      return { id: a[0], k: a[1], n: a[2], c: a[3], c2: a[4], pct: a[5], st: a[6], lead: a[7], ta: a[8], tb: a[9] };
+    });
+    statsEl.textContent = "Year " + fmt(d.year) + " · " + fmt(civs.length) + " civilization" + (civs.length === 1 ? "" : "s") +
+      " · a new year every " + (function (m) { return m <= 1 ? "minute" : m + " minutes"; })(Math.round((d.tick || 180) / 60));
+    if (gl && prog) uploadMap();
+    fillNews();
+    pickAt = 0;
+  }
+
+  function fillNews() {
+    newsEl.textContent = "";
+    (g.news || []).forEach(function (e) {
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.type = "button";
+      var y = document.createElement("span");
+      y.className = "y";
+      y.textContent = "Year " + fmt(e.y) + ": ";
+      b.appendChild(y);
+      b.appendChild(document.createTextNode(e.t));
+      if (e.pj != null) b.addEventListener("click", function () { openProject(e.pj); });
+      else if (e.c != null) b.addEventListener("click", function () { openCiv(e.c); });
+      li.appendChild(b);
+      newsEl.appendChild(li);
+    });
+  }
+
+  function askFaces(ids) {
+    ids.forEach(function (id) { asked.add(id); });
+    api("/api/faces?ids=" + ids.join(",")).then(function (d) {
+      Object.keys(d).forEach(function (k) { if (d[k] && d[k].length) faces.set(+k, squeeze(d[k])); });
+    }).catch(function () { ids.forEach(function (id) { asked.delete(id); }); });
+  }
+
+  // a drawing (flat [x0, y0, x1, y1, ...] strokes) squeezed into a 1 x 1 box, feet at the bottom
+  function squeeze(strokes) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    strokes.forEach(function (s) {
+      for (var i = 0; i + 1 < s.length; i += 2) {
+        x0 = Math.min(x0, s[i]); x1 = Math.max(x1, s[i]); y0 = Math.min(y0, s[i + 1]); y1 = Math.max(y1, s[i + 1]);
+      }
+    });
+    if (x0 === Infinity) return [];
+    var bw = Math.max(6, x1 - x0), bh = Math.max(6, y1 - y0), k = 1 / Math.max(bw, bh);
+    var ox = (1 - bw * k) / 2, oy = 1 - bh * k;
+    return strokes.slice(0, 40).map(function (s) {
+      var n = Math.floor(s.length / 2), step = Math.max(1, Math.floor(n / 40)), out = [];
+      for (var i = 0; i < n; i += step) out.push([(s[i * 2] - x0) * k + ox, (s[i * 2 + 1] - y0) * k + oy]);
+      if (n > 1 && (n - 1) % step) out.push([(s[(n - 1) * 2] - x0) * k + ox, (s[(n - 1) * 2 + 1] - y0) * k + oy]);
+      return out;
+    });
+  }
+
+  // ------------------------------------------------------------ drawing
+
+  function resize() {
+    var r = stage.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(1, r.width);
+    H = Math.max(1, r.height);
+    [glc, oc].forEach(function (c) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); });
+    if (gl) gl.viewport(0, 0, glc.width, glc.height);
+    pickAt = 0;
+  }
+
+  function pick() {
+    picked = [];
+    dots = [];
+    if (!g) return;
+    var vis = [];
+    civs.forEach(function (c) {
+      var q = projCell(c.home);
+      if (q[2] < 0.12 || q[0] < 0 || q[1] < 0 || q[0] > W || q[1] > H) return;
+      vis.push([c.cells * q[2], c]);
+    });
+    vis.sort(function (a, b) { return b[0] - a[0]; });
+    var want = [];
+    vis.forEach(function (v, i) {
+      if (i < MAX_SPRITES) {
+        picked.push(v[1]);
+        if (!faces.has(v[1].id) && !asked.has(v[1].id)) want.push(v[1].id);
+      } else if (zoom >= 2 && dots.length < MAX_DOTS) dots.push(v[1]);
+    });
+    projects.forEach(function (p) {
+      if (p.k === "statue" && !faces.has(p.lead) && !asked.has(p.lead) && want.length < 40) want.push(p.lead);
+    });
+    if (want.length) askFaces(want.slice(0, 40));
+  }
+
+  function line(pts, col, w) {
+    if (pts.length < 2) return;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  }
+  // a line through 3D points, skipping parts the globe hides
+  function line3(pts, col, w, ground) {
+    var run = [];
+    pts.forEach(function (q) {
+      if (ground ? q[2] < 0.04 : hidden(q)) { line(run, col, w); run = []; } else run.push(q);
+    });
+    line(run, col, w);
+  }
+  function circle(x, y, r, fill, stroke, w) {
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(0.5, r), 0, Math.PI * 2);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = w || 2; ctx.stroke(); }
+  }
+  function label(text, x, y, size, col, used) {
+    ctx.font = size + "px 'Patrick Hand', cursive";
+    var tw = ctx.measureText(text).width;
+    var box = [x - tw / 2, y - size, tw, size];
+    if (used && used.some(function (o) { return box[0] < o[0] + o[2] && o[0] < box[0] + box[2] && box[1] < o[1] + o[3] && o[1] < box[1] + box[3]; })) return;
+    if (used) used.push(box);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = CARD;
+    ctx.strokeText(text, x - tw / 2, y);
+    ctx.fillStyle = col || INK;
+    ctx.fillText(text, x - tw / 2, y);
+  }
+  function drawFace(strokes, x, y, k, col, under) {
+    var w = Math.max(1.5, Math.min(7, k * 0.05));
+    [[under || CARD, w + 4], [col || INK, w]].forEach(function (pass) {
+      strokes.forEach(function (s) {
+        if (s.length === 1) { circle(x + s[0][0] * k, y + s[0][1] * k, pass[1] / 2, pass[0]); return; }
+        line(s.map(function (p) { return [x + p[0] * k, y + p[1] * k]; }), pass[0], pass[1]);
+      });
+    });
+  }
+  function zigzag(a, b) {
+    var n = Math.max(4, Math.min(80, Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 14)));
+    var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, sx = -dy / L * 6, sy = dx / L * 6, pts = [];
+    for (var i = 0; i <= n; i++) {
+      var k = i / n, s = i > 0 && i < n ? (i % 2 ? 1 : -1) : 0;
+      pts.push([a[0] + dx * k + sx * s, a[1] + dy * k + sy * s]);
+    }
+    line(pts, WAR, 3);
+  }
+
+  function arc(a, b, n, upto, lift) {
+    var out = [], m = Math.max(2, Math.floor(n * upto));
+    for (var i = 0; i <= m; i++) {
+      var t = i / n;
+      out.push(projV(norm([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]), lift(t)));
+    }
+    return out;
+  }
+  function skyPoint(p, ang, h) {
+    var v = [Math.cos(ang), 0, Math.sin(ang)];
+    v = rot(rot(v, "x", p.ta * Math.PI / 180), "y", p.tb * Math.PI / 180);
+    return projV(v, h);
+  }
+
+  function drawProjects(used) {
+    marks = [];
+    var br = baseR();
+    projects.forEach(function (p) {
+      var done = p.st === 1, gone = p.st === 2;
+      var frac = done ? 1 : Math.min(1, Math.max(0.2, p.pct / 100));
+      var ink = gone ? RUIN : INK;
+      var s = br * 0.2 * Math.min(2.6, Math.max(1, Math.sqrt(zoom)));
+      var upto = done ? 1 : Math.min(1, Math.max(0.05, p.pct / 100));
+      if (p.k === "railway" || p.k === "bridge") {
+        if (p.c2 < 0) return;
+        var a = cellV(p.c), b = cellV(p.c2);
+        var dd = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        var n = Math.max(8, Math.min(80, Math.floor(dd * 60)));
+        if (p.k === "bridge") {
+          var hb = 0.02 + 0.05 * dd;
+          var deck = arc(a, b, n, upto, function (t) { return 1 + hb * Math.sin(Math.PI * t); });
+          var ground = arc(a, b, n, upto, function () { return 1; });
+          for (var i = 0; i < deck.length; i += 3) if (!hidden(deck[i]) && ground[i][2] > 0) line([deck[i], ground[i]], ink, 2);
+          line3(deck, ink, 7);
+          line3(deck, gone ? "#b9bcc6" : STONE, 4);
+          var mid = deck[Math.floor(deck.length / 2)];
+          if (!hidden(mid)) marks.push([p, mid]);
+        } else {
+          var track = arc(a, b, n, upto, function () { return 1; });
+          line3(track, ink, 6, true);
+          line3(track, "#c6ccd9", 2, true);
+          var m2 = track[Math.floor(track.length / 2)];
+          if (m2[2] > 0.1) marks.push([p, m2]);
+        }
+        return;
+      }
+      if (p.k === "ring") {
+        var pts = [], N = 96;
+        for (var j = 0; j <= Math.floor(N * upto); j++) pts.push(skyPoint(p, Math.PI * 2 * j / N, 1.3));
+        line3(pts, ink, 9);
+        line3(pts, gone ? "#b9bcc6" : GOLD, 5);
+        for (var k2 = 0; k2 < pts.length; k2 += 12) if (!hidden(pts[k2])) marks.push([p, pts[k2]]);
+        return;
+      }
+      if (p.k === "moon") {
+        var mq = skyPoint(p, T * 0.04 + p.tb, 1.75);
+        if (hidden(mq)) return;
+        var mr = radius() * 0.13;
+        circle(mq[0], mq[1], mr + 3, ink);
+        if (done) {
+          circle(mq[0], mq[1], mr, "#f4efe0");
+          circle(mq[0] - mr * 0.3, mq[1] - mr * 0.2, mr * 0.12, ink);
+          circle(mq[0] + mr * 0.3, mq[1] - mr * 0.2, mr * 0.12, ink);
+          ctx.beginPath();
+          ctx.arc(mq[0], mq[1] + mr * 0.1, mr * 0.4, 0.3, Math.PI - 0.3);
+          ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.stroke();
+        } else {
+          circle(mq[0], mq[1], mr, CARD);
+          ctx.beginPath();
+          ctx.arc(mq[0], mq[1], mr * 0.7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+          ctx.strokeStyle = "#ddd8ca"; ctx.lineWidth = mr * 0.6; ctx.stroke();
+        }
+        marks.push([p, mq]);
+        return;
+      }
+      var base = projCell(p.c);
+      if (base[2] < 0.12 || base[0] < -200 || base[1] < -200 || base[0] > W + 200 || base[1] > H + 200) return;
+      var x = base[0], y = base[1];
+      s *= 0.6 + 0.4 * base[2];
+      if (p.k === "elevator") {
+        var v = cellV(p.c), top = 1 + 0.5 * frac, cable = [];
+        for (var c = 0; c <= 12; c++) cable.push(projV(v, 1 + (top - 1) * c / 12));
+        line3(cable, ink, 4);
+        var tip = cable[12];
+        if (!hidden(tip)) {
+          ctx.fillStyle = gone ? RUIN : STEEL;
+          ctx.fillRect(tip[0] - s * 0.22, tip[1] - s * 0.12, s * 0.44, s * 0.24);
+          ctx.strokeStyle = ink; ctx.lineWidth = 2.5;
+          ctx.strokeRect(tip[0] - s * 0.22, tip[1] - s * 0.12, s * 0.44, s * 0.24);
+          marks.push([p, tip]);
+        }
+        if (done) {
+          var lift = projV(v, 1 + (top - 1) * (((T * 0.15 + p.id * 0.37) % 1 + 1) % 1));
+          if (!hidden(lift)) circle(lift[0], lift[1], 5, GOLD);
+        }
+        ctx.fillStyle = ink;
+        ctx.fillRect(x - s * 0.3, y - s * 0.08, s * 0.6, s * 0.12);
+        return;
+      }
+      marks.push([p, [x, y - s * 0.5]]);
+      var col = gone ? "#b9bcc6" : p.k === "statue" ? GOLD : CARD;
+      ctx.lineJoin = "round";
+      if (p.k === "statue") {
+        ctx.fillStyle = gone ? RUIN : STONE;
+        ctx.fillRect(x - s * 0.3, y - s * 0.14, s * 0.6, s * 0.16);
+        ctx.strokeStyle = ink; ctx.lineWidth = 2.5;
+        ctx.strokeRect(x - s * 0.3, y - s * 0.14, s * 0.6, s * 0.16);
+        var hk = s * 1.3 * frac;
+        if (faces.has(p.lead)) drawFace(faces.get(p.lead), x - hk * 0.5, y - hk - s * 0.13, hk, col, ink);
+        else {
+          circle(x, y - s * 0.14 - hk * 0.7, hk * 0.25, col, ink, 2.5);
+          line([[x, y - s * 0.14], [x, y - s * 0.14 - hk * 0.45]], ink, 4);
+        }
+      } else if (p.k === "lantern") {
+        var h = s * 1.5 * frac;
+        ctx.beginPath();
+        ctx.moveTo(x - s * 0.22, y); ctx.lineTo(x + s * 0.22, y); ctx.lineTo(x + s * 0.12, y - h); ctx.lineTo(x - s * 0.12, y - h); ctx.closePath();
+        ctx.fillStyle = gone ? col : CARD; ctx.fill();
+        if (!gone) {
+          for (var st = 0; st < 2; st++) {
+            var yy = -h * (0.25 + st * 0.35), w0 = (0.22 + (0.12 - 0.22) * (-yy / h)) * s;
+            ctx.fillStyle = WAR;
+            ctx.fillRect(x - w0, y + yy - h * 0.1, w0 * 2, h * 0.12);
+          }
+        }
+        ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.stroke();
+        if (done) {
+          var lx = x, ly = y - h - s * 0.08, ang = T * 1.2 + p.id;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx + Math.cos(ang - 0.12) * s * 3, ly + Math.sin(ang - 0.12) * s * 3);
+          ctx.lineTo(lx + Math.cos(ang + 0.12) * s * 3, ly + Math.sin(ang + 0.12) * s * 3);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(255, 210, 63, .35)"; ctx.fill();
+          circle(lx, ly, s * 0.12, GOLD, ink, 2);
+        }
+      } else if (p.k === "telescope") {
+        var dr = s * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(x - dr * 0.2, y - dr * 0.6);
+        ctx.lineTo(x + dr * 0.15, y - dr * 0.8);
+        ctx.lineTo(x + dr * 0.15 + dr * 1.2 * frac, y - dr * 0.8 - dr * 1.1 * frac);
+        ctx.lineTo(x - dr * 0.2 + dr * 1.2 * frac, y - dr * 0.6 - dr * 1.1 * frac);
+        ctx.closePath();
+        ctx.fillStyle = gone ? RUIN : STEEL; ctx.fill();
+        ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, dr, Math.PI, Math.PI * 2);
+        ctx.closePath();
+        ctx.fillStyle = gone ? col : CARD; ctx.fill();
+        ctx.stroke();
+      }
+      if (!done && !gone) {
+        var sh = s * 1.4;
+        ctx.strokeStyle = "rgba(184, 134, 43, .8)"; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (var i2 = 0; i2 < 3; i2++) { var sx = x - s * 0.4 + i2 * s * 0.4; ctx.moveTo(sx, y); ctx.lineTo(sx, y - sh); }
+        ctx.moveTo(x - s * 0.4, y - sh * 0.5); ctx.lineTo(x + s * 0.4, y - sh * 0.5);
+        ctx.moveTo(x - s * 0.4, y); ctx.lineTo(x + s * 0.4, y - sh);
+        ctx.stroke();
+      }
+      if (zoom >= 2.5) label(p.n, x, y + 22, 18, ink, used);
+    });
+  }
+
+  function frame(now) {
+    var dt = Math.min(0.1, (now - t0) / 1000);
+    t0 = now;
+    T += dt;
+    if (turnTo) {
+      var tl = turnTo[1] * Math.PI / 180, ta = Math.max(-1.3, Math.min(1.3, turnTo[0] * Math.PI / 180));
+      var dl = ((tl - lon0 + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      var k = Math.min(1, dt * 4);
+      lon0 += dl * k;
+      lat0 += (ta - lat0) * k;
+      if (Math.abs(dl) < 0.002 && Math.abs(ta - lat0) < 0.002) turnTo = null;
+      spinIdle = -4;
+      pickAt = 0;
+    } else if (!drag && zoom < 1.6) {
+      spinIdle += dt;
+      if (spinIdle > 0) lon0 += dt * 0.05;
+    }
+    if (now > pickAt) { pick(); pickAt = now + 300; }
+    if (g && now > refreshAt && dim.hidden) refresh();
+
+    if (gl && prog) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform2f(U.size, glc.width, glc.height);
+      var c = centre();
+      gl.uniform2f(U.centre, c[0] * dpr, c[1] * dpr);
+      gl.uniform1f(U.radius, radius() * dpr);
+      gl.uniform1f(U.lon0, lon0);
+      gl.uniform1f(U.lat0, lat0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    drawOver();
+    requestAnimationFrame(frame);
+  }
+
+  function drawOver() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    shown = [];
+    if (!g) return;
+    var br = baseR(), on = new Set(picked.map(function (c) { return c.id; }));
+    function pairs(list, fn) {
+      for (var i = 0; i + 1 < list.length; i += 2) {
+        var a = list[i], b = list[i + 1];
+        if ((on.has(a) || on.has(b)) && civById.has(a) && civById.has(b)) {
+          var pa = projCell(civById.get(a).home), pb = projCell(civById.get(b).home);
+          if (pa[2] > 0.1 && pb[2] > 0.1) fn(pa, pb);
+        }
+      }
+    }
+    pairs(g.wars || [], zigzag);
+    ctx.setLineDash([3, 8]);
+    pairs(g.trade || [], function (a, b) { line([a, b], TRADE, 3); });
+    ctx.setLineDash([]);
+    dots.forEach(function (c) {
+      var q = projCell(c.home);
+      if (q[2] > 0.1) circle(q[0], q[1], 2.5, CARD, INK, 1.5);
+    });
+    if (zoom >= 3) {
+      var n = 0;
+      ruinAt.forEach(function (r, cell) {
+        if (n > 200) return;
+        var q = projCell(cell);
+        if (q[2] > 0.2 && q[0] > 0 && q[1] > 0 && q[0] < W && q[1] < H) {
+          var k = 6;
+          ctx.beginPath();
+          ctx.moveTo(q[0] - k, q[1] + k); ctx.lineTo(q[0] - k, q[1] - k);
+          ctx.moveTo(q[0] + k, q[1] + k); ctx.lineTo(q[0] + k, q[1] - k * 0.4);
+          ctx.moveTo(q[0] - k * 1.4, q[1] - k); ctx.lineTo(q[0] + k * 0.6, q[1] - k * 1.1);
+          ctx.strokeStyle = RUIN; ctx.lineWidth = 2.5; ctx.stroke();
+          n++;
+        }
+      });
+    }
+    var used = [];
+    drawProjects(used);
+    var caps = [];
+    picked.forEach(function (c) {
+      var q = projCell(c.home);
+      if (q[2] > 0.12) caps.push([q, c]);
+    });
+    caps.sort(function (a, b) { return a[0][2] - b[0][2]; });
+    caps.forEach(function (it) {
+      var q = it[0], c = it[1];
+      var k = br * 0.2 * Math.min(2.2, Math.max(1, Math.sqrt(zoom))) * (0.55 + 0.45 * q[2]);
+      var hop = Math.max(0, Math.sin(T * 3 + c.id * 1.3)) * k * 0.25;
+      shown.push([c, [q[0], q[1] - k * 0.4]]);
+      if (faces.has(c.id)) drawFace(faces.get(c.id), q[0] - k * 0.5, q[1] - k * 0.85 - hop, k * 0.85);
+      else circle(q[0], q[1] - hop - k * 0.2, k * 0.18, c.col !== "fffdf5" ? "#" + c.col : CARD, INK, 2);
+      label(c.r, q[0], q[1] + 20, 20, INK, used);
+    });
+  }
+
+  // ------------------------------------------------------------ touch and mouse
+
+  var pointers = new Map(), drag = false, moved = false, last = null, press = null, pinch = 0;
+
+  function setZoom(z) { zoom = Math.max(1, Math.min(14, z)); pickAt = 0; }
+
+  glc.addEventListener("pointerdown", function (e) {
+    glc.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (pointers.size === 1) { drag = true; moved = false; press = last = [e.offsetX, e.offsetY]; turnTo = null; }
+    else { moved = true; pinch = 0; }
+  });
+  glc.addEventListener("pointermove", function (e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (pointers.size >= 2) {
+      var ps = Array.from(pointers.values());
+      var d = Math.hypot(ps[0][0] - ps[1][0], ps[0][1] - ps[1][1]);
+      if (pinch > 0 && d > 0) setZoom(zoom * d / pinch);
+      pinch = d;
+      return;
+    }
+    if (!drag) return;
+    if (Math.hypot(e.offsetX - press[0], e.offsetY - press[1]) > 10) moved = true;
+    var r = radius();
+    lon0 -= (e.offsetX - last[0]) / r;
+    lat0 = Math.max(-1.3, Math.min(1.3, lat0 + (e.offsetY - last[1]) / r));
+    last = [e.offsetX, e.offsetY];
+    pickAt = Math.min(pickAt, performance.now() + 100);
+  });
+  function up(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    pinch = 0;
+    if (pointers.size === 0) {
+      drag = false;
+      spinIdle = -3;
+      if (!moved && e.type === "pointerup") tap(e.offsetX, e.offsetY);
+    } else {
+      var p = Array.from(pointers.values())[0];
+      last = p;
+    }
+  }
+  glc.addEventListener("pointerup", up);
+  glc.addEventListener("pointercancel", up);
+  glc.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    setZoom(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+  }, { passive: false });
+  document.getElementById("zin").addEventListener("click", function () { setZoom(zoom * 1.5); });
+  document.getElementById("zout").addEventListener("click", function () { setZoom(zoom / 1.5); });
+
+  function tap(x, y) {
+    if (!g) return;
+    var best = null, bd = 56, bp = null;
+    shown.forEach(function (it) { var d = Math.hypot(it[1][0] - x, it[1][1] - y); if (d < bd) { bd = d; best = it[0].id; } });
+    marks.forEach(function (it) { var d = Math.hypot(it[1][0] - x, it[1][1] - y); if (d < bd) { bd = d; bp = it[0].id; } });
+    if (bp != null) return openProject(bp);
+    if (best != null) return openCiv(best);
+    var cell = cellAt(x, y);
+    if (cell < 0) return;
+    var v = valueAt(cell);
+    if (v >= 3 && civs[v - 3]) return openCiv(civs[v - 3].id);
+    if (v === 2 && ruinAt.has(cell)) { var r = ruinAt.get(cell); return toast("Ruins of the ancient " + r[1] + ", who fell in year " + fmt(r[2]) + "."); }
+    toast(v ? "Empty land. Nobody lives here yet." : "Open sea.");
+  }
+
+  function toast(t) {
+    toastEl.textContent = t;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 2600);
+  }
+
+  // ------------------------------------------------------------ cards
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function openCard(build) {
+    cardEl.textContent = "";
+    cardRow.textContent = "";
+    cardEl.appendChild(el("p", "soft", "Looking it up..."));
+    dim.hidden = false;
+    build();
+  }
+  function closeCard() { dim.hidden = true; }
+  dim.addEventListener("click", function (e) { if (e.target === dim) closeCard(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeCard(); });
+
+  function rowButton(text, fn) {
+    var b = el("button", null, text);
+    b.type = "button";
+    b.addEventListener("click", fn);
+    cardRow.appendChild(b);
+    return b;
+  }
+  function chip(parent, text, fn) {
+    var b = el("button", "chip", text);
+    b.type = "button";
+    b.addEventListener("click", fn);
+    parent.appendChild(b);
+  }
+
+  function drawing(strokes) {
+    var c = el("canvas");
+    c.width = 220; c.height = 220;
+    var x = c.getContext("2d"), f = squeeze(strokes || []);
+    x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = INK; x.lineWidth = 7;
+    f.forEach(function (s) {
+      x.beginPath();
+      s.forEach(function (p, i) { var px = 20 + p[0] * 180, py = 20 + p[1] * 180; if (i) x.lineTo(px, py); else x.moveTo(px, py); });
+      if (s.length === 1) x.lineTo(20 + s[0][0] * 180 + 0.1, 20 + s[0][1] * 180);
+      x.stroke();
+    });
+    return c;
+  }
+
+  function openCiv(id) {
+    openCard(function () {
+      api("/api/civ/" + id).then(function (c) {
+        cardEl.textContent = "";
+        var head = el("div", "head");
+        if (c.d && c.d.length) head.appendChild(drawing(c.d));
+        var hv = el("div");
+        var h = el("h3", null, "The " + c.n);
+        h.id = "card-title";
+        hv.appendChild(h);
+        hv.appendChild(el("p", null, c.alive ? c.en + " age · " + fmt(c.pop) + " Scrawlies · " + c.towns + " town" + (c.towns === 1 ? "" : "s")
+          : "Fell in year " + fmt(c.fell) + ", after " + c.age + " years. Peak " + fmt(c.peak) + " Scrawlies."));
+        head.appendChild(hv);
+        cardEl.appendChild(head);
+        if (c.removed) cardEl.appendChild(el("p", "soft", "Removed from the Globe because players reported it as rude."));
+        else if (c.hidden) cardEl.appendChild(el("p", "soft", "Their drawing is hidden."));
+        if (c.wild) cardEl.appendChild(el("p", "soft", "A wild civilization the Globe made itself, so nobody is alone."));
+        var mood = c.happy > 70 ? "cheerful" : c.happy > 45 ? "content" : c.happy > 25 ? "grumpy" : "miserable";
+        var t = "Born " + String(c.born).toLowerCase() + ", they have lived " + c.age + " years. Right now they are " + mood + ".";
+        if (c.golden) t += " It is their golden age!";
+        if (c.relics > 0) t += " They have dug up " + c.relics + " ancient ruin" + (c.relics === 1 ? "" : "s") + ".";
+        cardEl.appendChild(el("p", "soft", t));
+        if (c.town_names && c.town_names.length) cardEl.appendChild(el("p", "soft", "Towns: " + c.town_names.join(", ") + "."));
+        if (c.projects && c.projects.length) {
+          cardEl.appendChild(el("h4", null, "Big projects"));
+          c.projects.forEach(function (p) {
+            chip(cardEl, p.n + ": " + [p.pct + "% built", "finished", "abandoned"][Math.max(0, Math.min(2, p.st))], function () { openProject(p.id); });
+          });
+        }
+        if (c.rel && c.rel.length) {
+          cardEl.appendChild(el("h4", null, "Neighbours"));
+          var ul = el("ul");
+          var words = { war: "at war", trade: "trading", friendly: "friendly", wary: "wary", neutral: "neutral" };
+          c.rel.forEach(function (o) { ul.appendChild(el("li", null, o.n + ": " + (words[o.s] || o.s))); });
+          cardEl.appendChild(ul);
+        }
+        cardEl.appendChild(el("h4", null, "Their story"));
+        var st = el("ul");
+        (c.story || []).forEach(function (e) { st.appendChild(el("li", null, "Year " + fmt(e.y) + ": " + e.t)); });
+        cardEl.appendChild(st);
+        if (!c.wild && !c.hidden) {
+          var b = rowButton("Report as rude", function () {
+            if (b.dataset.sure) { report(c.id); closeCard(); } else { b.dataset.sure = "1"; b.textContent = "Tap again to report"; }
+          });
+        }
+        if (c.alive) rowButton("Show on globe", function () { turnTo = cellLL(c.home); zoom = Math.max(zoom, 4); closeCard(); });
+        rowButton("Close", closeCard);
+      }).catch(function (e) { cardEl.textContent = ""; cardEl.appendChild(el("p", null, e.message)); rowButton("Close", closeCard); });
+    });
+  }
+
+  function openProject(id) {
+    openCard(function () {
+      api("/api/project/" + id).then(function (p) {
+        cardEl.textContent = "";
+        var h = el("h3", null, p.n);
+        h.id = "card-title";
+        cardEl.appendChild(h);
+        cardEl.appendChild(el("p", "soft", p.what));
+        cardEl.appendChild(el("p", null, p.st === 0 ? "Being built: " + p.pct + "% done. Work started in year " + fmt(p.y0) + "."
+          : p.st === 1 ? "Finished in year " + fmt(p.y1) + ", after " + (p.y1 - p.y0) + " years of work."
+          : "Abandoned in year " + fmt(p.y1) + ", " + p.pct + "% finished."));
+        cardEl.appendChild(el("h4", null, "The builders"));
+        (p.by || []).forEach(function (b) {
+          var tag = !b.alive ? " (fallen)" : p.st === 0 && !b.now ? " (walked off)" : "";
+          chip(cardEl, "The " + b.n + tag, function () { openCiv(b.id); });
+        });
+        cardEl.appendChild(el("h4", null, "Its story"));
+        var st = el("ul");
+        (p.story || []).forEach(function (e) { st.appendChild(el("li", null, "Year " + fmt(e.y) + ": " + e.t)); });
+        cardEl.appendChild(st);
+        var here = projects.find(function (q) { return q.id === id; });
+        if (here && here.k !== "ring" && here.k !== "moon") rowButton("Show on globe", function () { turnTo = cellLL(here.c); zoom = Math.max(zoom, 3); closeCard(); });
+        rowButton("Close", closeCard);
+      }).catch(function (e) { cardEl.textContent = ""; cardEl.appendChild(el("p", null, e.message)); rowButton("Close", closeCard); });
+    });
+  }
+
+  // a web visitor gets a random key too, so reports can be counted once each
+  function key() {
+    var k = "";
+    try { k = localStorage.getItem("globe-key") || ""; } catch (e) {}
+    if (!/^[0-9a-f]{32}$/.test(k)) {
+      var a = new Uint8Array(16);
+      crypto.getRandomValues(a);
+      k = Array.from(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+      try { localStorage.setItem("globe-key", k); } catch (e) {}
+    }
+    return k;
+  }
+  function report(id) {
+    fetch(SERVER + "/api/report", { method: "POST", headers: { "Content-Type": "application/json", "X-Scrawl-Key": key() }, body: JSON.stringify({ civ: id }) })
+      .then(function () { toast("Thanks for telling us. If enough players report it, it gets removed."); })
+      .catch(function () { toast("Couldn't send that. Try again later."); });
+  }
+
+  function fmt(n) { return Math.round(n).toLocaleString("en"); }
+
+  // ------------------------------------------------------------ start
+
+  window.addEventListener("resize", resize);
+  resize();
+  if (!setupGL()) {
+    statsEl.textContent = "Your browser can't draw the Globe. Try a newer browser.";
+    return;
+  }
+  (document.fonts && document.fonts.load ? document.fonts.load("20px 'Patrick Hand'") : Promise.resolve()).catch(function () {}).then(function () {});
+  refresh();
+  requestAnimationFrame(function (now) { t0 = now; frame(now); });
+})();

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The Globe: live Scrawlization world</title>
+  <meta name="description" content="A live, shared world where every player's Scrawlies grow their own civilization. Spin it, zoom in and see what they are up to right now.">
+  <meta name="theme-color" content="#fbf8ef">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="globe.css">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://scrawlization.com/globe.html">
+  <meta property="og:title" content="The Globe, live">
+  <meta property="og:description" content="Every player's Scrawlies, living on one shared world. Watch it live.">
+  <meta property="og:image" content="https://scrawlization.com/img/share-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body class="globe-page">
+  <header class="g-top">
+    <a class="g-home" href="index.html" aria-label="Scrawlization home"><img src="img/logo.png" alt="Scrawlization" width="780" height="155"></a>
+    <div class="g-title">
+      <h1>The Globe <span class="live">live</span></h1>
+      <p id="stats">Looking for the Globe...</p>
+    </div>
+  </header>
+
+  <main class="g-main">
+    <div class="g-stage" id="stage">
+      <canvas id="sphere" aria-label="The live Globe. Drag to spin, pinch or scroll to zoom, tap a civilization to read about it."></canvas>
+      <canvas id="over" aria-hidden="true"></canvas>
+      <div class="g-zoom">
+        <button type="button" id="zin" aria-label="Zoom in">+</button>
+        <button type="button" id="zout" aria-label="Zoom out">&minus;</button>
+      </div>
+      <p class="g-toast" id="toast" hidden></p>
+      <p class="g-hint">drag to spin &middot; pinch or scroll to zoom &middot; tap to look closer</p>
+    </div>
+
+    <aside class="g-side">
+      <div class="g-join">
+        <p>Every civilization here was drawn by a player. Draw your own Scrawlies in the app and send them to the Globe.</p>
+        <a class="play small" href="index.html#follow">
+          <svg width="26" height="30" viewBox="0 0 34 38" aria-hidden="true"><path d="M5 4 L30 19 L5 34 Z" fill="#3fa34d" stroke="#1d2b53" stroke-width="3.5" stroke-linejoin="round"/></svg>
+          <span><small>Coming soon to</small>Google Play</span>
+        </a>
+      </div>
+      <h2>News from the Globe</h2>
+      <ol class="g-news" id="news"></ol>
+    </aside>
+  </main>
+
+  <div class="g-card-dim" id="dim" hidden>
+    <div class="g-card" role="dialog" aria-modal="true" aria-labelledby="card-title">
+      <div id="card"></div>
+      <div class="g-card-row" id="card-row"></div>
+    </div>
+  </div>
+
+  <noscript><p class="wrap">The Globe needs JavaScript to draw itself.</p></noscript>
+  <script src="globe.js"></script>
+</body>
+</html>
