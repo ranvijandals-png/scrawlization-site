@@ -246,7 +246,9 @@
       return { id: a[0], k: a[1], n: a[2], c: a[3], c2: a[4], pct: a[5], st: a[6], lead: a[7], ta: a[8], tb: a[9] };
     });
     statsEl.textContent = "Year " + fmt(d.year) + " · " + fmt(civs.length) + " civilization" + (civs.length === 1 ? "" : "s") +
-      " · a new year every " + (function (m) { return m <= 1 ? "minute" : m + " minutes"; })(Math.round((d.tick || 180) / 60));
+      " · a new year every " + (function (t) {
+        return t < 60 ? Math.round(t) + " seconds" : t < 90 ? "minute" : Math.round(t / 60) + " minutes";
+      })(d.tick || 180);
     if (gl && prog) uploadMap();
     fillNews();
     pickAt = 0;
