@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  var SERVER = "https://scrawlization.tailb4c0ae.ts.net";
+  var SERVER = "https://world.scrawlization.com";
   try {
     var q = new URLSearchParams(location.search).get("server");
     if (q && /^(https:\/\/[a-z0-9.-]+|http:\/\/(localhost|127\.0\.0\.1))(:\d+)?$/i.test(q)) SERVER = q;
