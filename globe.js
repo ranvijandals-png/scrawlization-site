@@ -14,6 +14,13 @@
   var INK = "#1d2b53", CARD = "#fffdf5", SOFT = "#5b6687", GOLD = "#ffd23f";
   var RUIN = "#8a8f9e", WAR = "#d63c2f", TRADE = "#c99a2e", STONE = "#b8862b", STEEL = "#8d97ad";
   var LAND = rgb("dfe8b8"), SEA = rgb("bcd9ee");
+  // each world's look: "sea" is cell value 0 (water on Earth, ice caps on Mars), "land" is empty ground
+  var LOOK = {
+    earth: { sea: SEA, land: LAND },
+    moon: { sea: rgb("eef0f4"), land: rgb("d6d5cf") },
+    mars: { sea: rgb("f6f8fc"), land: rgb("e8ad80") }
+  };
+  var WORLDS = ["earth", "moon", "mars"], NAMES = { earth: "Earth", moon: "Moon", mars: "Mars" };
   var MAX_SPRITES = 30, MAX_DOTS = 400;
 
   var stage = document.getElementById("stage");
@@ -23,11 +30,15 @@
   var statsEl = document.getElementById("stats");
   var newsEl = document.getElementById("news");
   var toastEl = document.getElementById("toast");
+  var tabsEl = document.getElementById("worlds");
   var dim = document.getElementById("dim");
   var cardEl = document.getElementById("card");
   var cardRow = document.getElementById("card-row");
 
   var g = null, civs = [], civById = new Map(), ruinAt = new Map(), projects = [], cells = null;
+  // Earth, the Moon and Mars; "view" is the one on screen. civs, cells and ruinAt belong to it, civById holds every world's civs.
+  var worlds = {}, view = "earth", GW = 1, GH = 1;
+  var rockets = [], seenLaunch = new Set();
   var faces = new Map(), asked = new Set();
   var lon0 = 0, lat0 = 0.35, zoom = 1, turnTo = null, spinIdle = 0, t0 = performance.now(), T = 0;
   var W = 1, H = 1, dpr = 1;
@@ -39,8 +50,8 @@
 
   function rgb(h) { return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
   function mix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
-  function civColour(hex, id) {
-    var c = hex !== "fffdf5" && /^[0-9a-f]{6}$/i.test(hex) ? mix(LAND, rgb(hex), 0.55) : rgb("f4efe0");
+  function civColour(hex, id, land) {
+    var c = hex !== "fffdf5" && /^[0-9a-f]{6}$/i.test(hex) ? mix(land || LAND, rgb(hex), 0.55) : rgb("f4efe0");
     var k = ((id * 2654435761) % 1000) / 1000;
     return k > 0.5 ? mix(c, [255, 255, 255], k * 0.12) : mix(c, [0, 0, 0], k * 0.12);
   }
@@ -139,17 +150,17 @@
   }
 
   function uploadMap() {
-    var w = g.w, h = g.h;
+    var look = LOOK[view] || LOOK.earth;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, idsTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, w, h, 0, gl.RG, gl.UNSIGNED_BYTE, cells);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, GW, GH, 0, gl.RG, gl.UNSIGNED_BYTE, cells);
     var n = civs.length + 3, pw = 256, ph = Math.max(1, Math.ceil(n / pw));
     var pal = new Uint8Array(pw * ph * 4);
     function put(i, c) { pal[i * 4] = c[0]; pal[i * 4 + 1] = c[1]; pal[i * 4 + 2] = c[2]; pal[i * 4 + 3] = 255; }
-    put(0, SEA);
-    put(1, LAND);
-    put(2, mix(LAND, [0, 0, 0], 0.12));
-    civs.forEach(function (c, i) { put(i + 3, civColour(c.col, c.id)); });
+    put(0, look.sea);
+    put(1, look.land);
+    put(2, mix(look.land, [0, 0, 0], 0.12));
+    civs.forEach(function (c, i) { put(i + 3, civColour(c.col, c.id, look.land)); });
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, palTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, pw, ph, 0, gl.RGBA, gl.UNSIGNED_BYTE, pal);
@@ -160,7 +171,7 @@
   function centre() { return [W / 2, H / 2]; }
   function baseR() { return Math.min(W, H) * 0.44; }
   function radius() { return baseR() * zoom; }
-  function cellLL(c) { return [90 - (Math.floor(c / g.w) + 0.5) * 180 / g.h, -180 + ((c % g.w) + 0.5) * 360 / g.w]; }
+  function cellLL(c) { return [90 - (Math.floor(c / GW) + 0.5) * 180 / GH, -180 + ((c % GW) + 0.5) * 360 / GW]; }
   function vec(lat, lon) {
     var la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
     return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
@@ -189,11 +200,12 @@
     var lat = Math.asin(Math.max(-1, Math.min(1, y0))) * 180 / Math.PI;
     var lon = (Math.atan2(x, z0) + lon0) * 180 / Math.PI;
     lon = ((lon + 180) % 360 + 360) % 360 - 180;
-    var j = Math.min(g.h - 1, Math.max(0, Math.floor((90 - lat) / 180 * g.h)));
-    var i = Math.min(g.w - 1, Math.max(0, Math.floor((lon + 180) / 360 * g.w)));
-    return j * g.w + i;
+    var j = Math.min(GH - 1, Math.max(0, Math.floor((90 - lat) / 180 * GH)));
+    var i = Math.min(GW - 1, Math.max(0, Math.floor((lon + 180) / 360 * GW)));
+    return j * GW + i;
   }
   function valueAt(cell) { return cell < 0 || !cells ? 0 : cells[cell * 2] | (cells[cell * 2 + 1] << 8); }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   function norm(v) { var l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
   function rot(v, axis, a) {
     var c = Math.cos(a), s = Math.sin(a), x = v[0], y = v[1], z = v[2];
@@ -239,50 +251,128 @@
     }).catch(function () { busy = false; refresh(); });
   }
 
-  function take(d) {
-    if (!d || typeof d.map !== "string") return;
-    var raw = atob(d.map);
-    if (raw.length !== d.w * d.h * 2) return;
-    g = d;
-    cells = new Uint8Array(raw.length);
-    for (var i = 0; i < raw.length; i++) cells[i] = raw.charCodeAt(i);
-    civs = [];
-    civById.clear();
-    (d.civs || []).forEach(function (a) {
+  // one world (Earth, the Moon or Mars) from the server: its map, civs and ruins
+  function readWorld(name, m, eras) {
+    if (!m || typeof m.map !== "string") return null;
+    var raw = atob(m.map);
+    if (raw.length !== m.w * m.h * 2) return null;
+    var cl = new Uint8Array(raw.length), list = [], ra = new Map();
+    for (var i = 0; i < raw.length; i++) cl[i] = raw.charCodeAt(i);
+    (m.civs || []).forEach(function (a) {
       var c = { id: a[0], n: a[1], r: a[2], e: a[3], pop: a[4], home: a[5], col: a[6], towns: a[7], wild: a[8] === 1, cells: a[9] };
-      c.en = (d.eras || [])[c.e] || "";
-      c.ix = civs.length; // its number in the map is ix + 3
-      civs.push(c);
-      civById.set(c.id, c);
+      c.en = (eras || [])[c.e] || "";
+      c.wd = name;
+      c.ix = list.length; // its number in the map is ix + 3
+      list.push(c);
     });
-    ruinAt.clear();
-    (d.ruins || []).forEach(function (r) { ruinAt.set(r[0], r); });
+    (m.ruins || []).forEach(function (r) { ra.set(r[0], r); });
+    return { w: m.w, h: m.h, cells: cl, civs: list, ruinAt: ra };
+  }
+
+  function take(d) {
+    var earth = d && readWorld("earth", d, d.eras);
+    if (!earth) return;
+    g = d;
+    worlds = { earth: earth };
+    WORLDS.forEach(function (k) {
+      var w = k !== "earth" && readWorld(k, (d.space || {})[k], d.eras);
+      if (w) worlds[k] = w;
+    });
+    civById.clear();
+    var total = 0;
+    Object.keys(worlds).forEach(function (k) { worlds[k].civs.forEach(function (c) { civById.set(c.id, c); total++; }); });
     projects = (d.projects || []).filter(function (a) { return a.length >= 10; }).map(function (a) {
       return { id: a[0], k: a[1], n: a[2], c: a[3], c2: a[4], pct: a[5], st: a[6], lead: a[7], ta: a[8], tb: a[9] };
     });
-    statsEl.textContent = "Year " + fmt(d.year) + " · " + fmt(civs.length) + " civilization" + (civs.length === 1 ? "" : "s") +
+    statsEl.textContent = "Year " + fmt(d.year) + " · " + fmt(total) + " civilization" + (total === 1 ? "" : "s") +
       " · a new year every " + (function (t) {
         return t < 60 ? Math.round(t) + " seconds" : t < 90 ? "minute" : Math.round(t / 60) + " minutes";
       })(d.tick || 180);
-    if (gl && prog) uploadMap();
+    useWorld(worlds[view] ? view : "earth");
+    takeLaunches(d.launches);
     fillNews();
+  }
+
+  // show Earth, the Moon or Mars
+  function useWorld(name) {
+    var w = worlds[name] || worlds.earth;
+    if (!w) return;
+    view = worlds[name] ? name : "earth";
+    civs = w.civs; cells = w.cells; ruinAt = w.ruinAt; GW = w.w; GH = w.h;
+    if (gl && prog) uploadMap();
+    worldTabs();
     pickAt = 0;
+  }
+  function goWorld(name) {
+    if (name === view || !worlds[name]) return;
+    useWorld(name);
+    turnTo = null;
+    zoom = 1;
+  }
+  function worldTabs() {
+    tabsEl.textContent = "";
+    tabsEl.hidden = Object.keys(worlds).length < 2;
+    WORLDS.forEach(function (k) {
+      if (!worlds[k]) return;
+      var b = el("button", k === view ? "on" : null, NAMES[k] + " " + fmt(worlds[k].civs.length));
+      b.type = "button";
+      b.setAttribute("aria-pressed", k === view ? "true" : "false");
+      b.setAttribute("aria-label", NAMES[k] + ": " + fmt(worlds[k].civs.length) + " civilizations");
+      b.addEventListener("click", function () { goWorld(k); });
+      tabsEl.appendChild(b);
+    });
+  }
+
+  // fly to a civ, on whichever world it lives, and open its card
+  function goCiv(id) {
+    var c = civById.get(id);
+    if (c) {
+      goWorld(c.wd);
+      turnTo = cellLL(c.home);
+      setZoom(Math.max(zoom, 3));
+    }
+    openCiv(id);
+  }
+
+  // text with every civ it names ("l": {race: civ id}) turned into links that fly to that civ
+  function linked(parent, text, l, skip) {
+    var names = Object.keys(l || {}).filter(function (n) { return l[n] !== skip && n.length >= 2; });
+    if (!names.length) { parent.appendChild(document.createTextNode(text)); return; }
+    names.sort(function (a, b) { return b.length - a.length; });
+    var re = new RegExp("\\b(" + names.map(function (n) { return n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")(?:es|s)?\\b", "g");
+    var at = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > at) parent.appendChild(document.createTextNode(text.slice(at, m.index)));
+      parent.appendChild(link(m[0], l[m[1]]));
+      at = m.index + m[0].length;
+    }
+    if (at < text.length) parent.appendChild(document.createTextNode(text.slice(at)));
+  }
+  function link(text, id) {
+    var a = el("span", "lnk", text);
+    a.setAttribute("role", "link");
+    a.tabIndex = 0;
+    a.addEventListener("click", function (e) { e.stopPropagation(); goCiv(id); });
+    a.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); goCiv(id); } });
+    return a;
   }
 
   function fillNews() {
     newsEl.textContent = "";
     (g.news || []).forEach(function (e) {
       var li = document.createElement("li");
-      var b = document.createElement("button");
-      b.type = "button";
-      var y = document.createElement("span");
-      y.className = "y";
-      y.textContent = "Year " + fmt(e.y) + ": ";
-      b.appendChild(y);
-      b.appendChild(document.createTextNode(e.t));
-      if (e.pj != null) b.addEventListener("click", function () { openProject(e.pj); });
-      else if (e.c != null) b.addEventListener("click", function () { openCiv(e.c); });
-      li.appendChild(b);
+      var it = el("div", "item");
+      var y = el("span", "y", "Year " + fmt(e.y) + ": ");
+      it.appendChild(y);
+      linked(it, e.t, e.l, e.c);
+      var open = e.pj != null ? function () { openProject(e.pj); } : e.c != null ? function () { goCiv(e.c); } : null;
+      if (open) {
+        it.setAttribute("role", "button");
+        it.tabIndex = 0;
+        it.addEventListener("click", open);
+        it.addEventListener("keydown", function (ev) { if (ev.target === it && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); open(); } });
+      }
+      li.appendChild(it);
       newsEl.appendChild(li);
     });
   }
@@ -343,7 +433,7 @@
         if (!faces.has(v[1].id) && !asked.has(v[1].id)) want.push(v[1].id);
       } else if (zoom >= 2 && dots.length < MAX_DOTS) dots.push(v[1]);
     });
-    projects.forEach(function (p) {
+    if (view === "earth") projects.forEach(function (p) {
       if (p.k === "statue" && !faces.has(p.lead) && !asked.has(p.lead) && want.length < 40) want.push(p.lead);
     });
     if (want.length) askFaces(want.slice(0, 40));
@@ -375,6 +465,7 @@
   function label(text, x, y, size, col, used) {
     ctx.font = size + "px 'Patrick Hand', cursive";
     var tw = ctx.measureText(text).width;
+    x = Math.max(tw / 2 + 4, Math.min(W - tw / 2 - 4, x)); // keep it on screen
     var box = [x - tw / 2, y - size, tw, size];
     if (used && used.some(function (o) { return box[0] < o[0] + o[2] && o[0] < box[0] + box[2] && box[1] < o[1] + o[3] && o[1] < box[1] + box[3]; })) return;
     if (used) used.push(box);
@@ -597,7 +688,8 @@
       gl.uniform1f(U.radius, radius() * dpr);
       gl.uniform1f(U.lon0, lon0);
       gl.uniform1f(U.lat0, lat0);
-      gl.uniform1i(U.mine, focus != null && civById.has(focus) ? civById.get(focus).ix + 3 : -1); // tapped civ's land in gold
+      var fc = focus != null ? civById.get(focus) : null;
+      gl.uniform1i(U.mine, fc && fc.wd === view ? fc.ix + 3 : -1); // tapped civ's land in gold
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     drawOver();
@@ -615,8 +707,9 @@
     function pairs(list, fn) {
       for (var i = 0; i + 1 < list.length; i += 2) {
         var a = list[i], b = list[i + 1];
-        if ((a === focus || b === focus) && civById.has(a) && civById.has(b)) {
-          var pa = projCell(civById.get(a).home), pb = projCell(civById.get(b).home);
+        var ca = civById.get(a), cb = civById.get(b);
+        if ((a === focus || b === focus) && ca && cb && ca.wd === view && cb.wd === view) {
+          var pa = projCell(ca.home), pb = projCell(cb.home);
           if (pa[2] > 0.1 && pb[2] > 0.1) fn(pa, pb);
         }
       }
@@ -625,7 +718,9 @@
     ctx.setLineDash([3, 8]);
     pairs(g.trade || [], function (a, b) { line([a, b], TRADE, 3); });
     ctx.setLineDash([]);
-    if (focus != null && civById.has(focus) && !picked.some(function (c) { return c.id === focus; })) {
+    if (view === "moon") spots(CRATERS, "rgba(29, 43, 83, .06)", "rgba(29, 43, 83, .2)");
+    else if (view === "mars") spots(PATCHES, "rgba(120, 52, 20, .13)", null);
+    if (focus != null && civById.has(focus) && civById.get(focus).wd === view && !picked.some(function (c) { return c.id === focus; })) {
       var fq = projCell(civById.get(focus).home);  // no Scrawly on show: circle its capital
       if (fq[2] > 0.1) { circle(fq[0], fq[1], 15, null, INK, 6); circle(fq[0], fq[1], 15, null, GOLD, 3); }
     }
@@ -650,7 +745,8 @@
       });
     }
     var used = [];
-    drawProjects(used);
+    if (view === "earth") drawProjects(used);
+    else marks = [];
     var caps = [];
     picked.forEach(function (c) {
       var q = projCell(c.home);
@@ -666,6 +762,94 @@
       if (faces.has(c.id)) drawFace(faces.get(c.id), q[0] - k * 0.5, q[1] - k * 0.85 - hop, k * 0.85);
       else circle(q[0], q[1] - hop - k * 0.2, k * 0.18, c.col !== "fffdf5" ? "#" + c.col : CARD, INK, 2);
       label(c.r, q[0], q[1] + 20, 20, INK, used);
+    });
+    drawRockets(used);
+  }
+
+  // made-up craters for the Moon and dark dusty patches for Mars: [lat, lon, size in degrees]
+  function scatter(seed, n, lo, hi, maxLat) {
+    var s = seed, out = [];
+    function r() { s = (s * 16807) % 2147483647; return s / 2147483647; }
+    for (var i = 0; i < n; i++) out.push([Math.asin((2 * r() - 1) * Math.sin(maxLat * Math.PI / 180)) * 180 / Math.PI, r() * 360 - 180, lo + Math.pow(r(), 2.5) * (hi - lo)]);
+    return out;
+  }
+  var CRATERS = scatter(7, 70, 1.2, 11, 85), PATCHES = scatter(11, 16, 6, 22, 60);
+  function spots(list, fill, stroke) {
+    ctx.lineWidth = 2;
+    list.forEach(function (k) {
+      var cv = vec(k[0], k[1]);
+      if (projV(cv, 1)[2] < 0.1) return;
+      var e1 = norm(cross(cv, Math.abs(cv[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), e2 = cross(cv, e1);
+      var a = k[2] * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+      ctx.beginPath();
+      for (var j = 0; j <= 20; j++) {
+        var t = j / 20 * Math.PI * 2, ct = Math.cos(t) * sa, st = Math.sin(t) * sa;
+        var q = projV([cv[0] * ca + e1[0] * ct + e2[0] * st, cv[1] * ca + e1[1] * ct + e2[1] * st, cv[2] * ca + e1[2] * ct + e2[2] * st], 1);
+        if (j) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+      }
+      ctx.fillStyle = fill; ctx.fill();
+      if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
+    });
+  }
+
+  // ------------------------------------------------------------ rockets
+
+  // launches: [civ, from world, from cell, to world, to cell, year]. Each one is seen once, then flies for a few seconds:
+  // it lifts off on the world it leaves and lands on the world it goes to, whichever of the two is on screen.
+  function takeLaunches(list) {
+    (list || []).forEach(function (a) {
+      var k = a[0] + ":" + a[5];
+      if (seenLaunch.has(k)) return;
+      seenLaunch.add(k);
+      if (rockets.length < 40) rockets.push({ c: a[0], fw: a[1], fc: a[2], tw: a[3], tc: a[4], t0: T + 0.5 + Math.random() * 8, dur: 9 });
+    });
+  }
+  function drawRockets(used) {
+    rockets = rockets.filter(function (r) { return T < r.t0 + r.dur; });
+    var br = baseR(), s = br * 0.11 * Math.min(2, Math.max(1, Math.sqrt(zoom)));
+    rockets.forEach(function (r) {
+      var t = (T - r.t0) / r.dur, k, h, v, off;
+      if (t < 0) return;
+      if (view === r.fw && t < 0.5) { k = t / 0.5; v = cellV(r.fc); h = 1 + 0.9 * k * k; off = true; }
+      else if (view === r.tw && t >= 0.5) { k = (t - 0.5) / 0.5; v = cellV(r.tc); h = 1 + 0.9 * (1 - k) * (1 - k) * (1 - k); off = false; }
+      else return;
+      var p = projV(v, h), g0 = projV(v, 1), g1 = projV(v, 1.3);
+      if (hidden(p)) return;
+      // nose points away from the ground, leaning up the screen when it would point at us
+      var dx = g1[0] - g0[0], dy = g1[1] - g0[1] - s * 0.6, L = Math.hypot(dx, dy) || 1;
+      dx /= L; dy /= L;
+      var fade = off ? 1 - Math.max(0, (k - 0.75) / 0.25) : Math.min(1, k / 0.25);
+      ctx.globalAlpha = fade;
+      // smoke trail back to the ground
+      for (var i = 1; i <= 5; i++) {
+        var hh = Math.max(1, h - 0.05 * i);
+        var q = projV(v, hh);
+        if (!hidden(q) && (h - 0.05 * i > 0.99 || i === 1)) circle(q[0] - dx * s * 0.7, q[1] - dy * s * 0.7, s * (0.25 + i * 0.07), "rgba(255, 255, 255, .7)", "rgba(29, 43, 83, .25)", 1.5);
+      }
+      if ((off && k < 0.3) || (!off && k > 0.85)) {
+        var pk = off ? k / 0.3 : (k - 0.85) / 0.15;
+        if (g0[2] > 0.05) for (var j = -1; j <= 1; j++) circle(g0[0] + j * s * (0.6 + pk), g0[1] + s * 0.1, s * (0.3 + 0.3 * pk), "rgba(255, 255, 255, .8)", "rgba(29, 43, 83, .3)", 1.5);
+      }
+      // the rocket: body, nose, fins and a flickering flame
+      var x = p[0], y = p[1], nx = -dy, ny = dx, flick = 0.7 + 0.3 * Math.sin(T * 40 + r.c);
+      function P(a, b) { return [x + dx * a * s + nx * b * s, y + dy * a * s + ny * b * s]; }
+      function poly(pts, fill) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (var m = 1; m < pts.length; m++) ctx.lineTo(pts[m][0], pts[m][1]);
+        ctx.closePath();
+        ctx.fillStyle = fill; ctx.fill();
+        ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+      }
+      if (!off || k > 0.02) poly([P(-0.55, -0.18), P(-0.55 - 0.7 * flick, 0), P(-0.55, 0.18)], "#ff9f1c");
+      poly([P(-0.5, -0.4), P(-0.15, -0.22), P(-0.15, 0.22), P(-0.5, 0.4)], WAR);
+      poly([P(-0.55, -0.22), P(0.45, -0.22), P(0.85, 0), P(0.45, 0.22), P(-0.55, 0.22)], CARD);
+      circle(P(0.2, 0)[0], P(0.2, 0)[1], s * 0.1, "#9ad1f5", INK, 1.5);
+      ctx.globalAlpha = 1;
+      var c = civById.get(r.c);
+      if (c && y - s * 1.2 > 70 && ((off && k < 0.7) || (!off && k > 0.3))) {
+        label("The " + c.n + (off ? " are off to " + (r.tw === "moon" ? "the Moon!" : "Mars!") : " land!"), x, y - s * 1.2, 17, INK, used);
+      }
     });
   }
 
@@ -733,8 +917,13 @@
     var v = valueAt(cell);
     if (v >= 3 && civs[v - 3]) return openCiv(civs[v - 3].id);
     focus = null;
-    if (v === 2 && ruinAt.has(cell)) { var r = ruinAt.get(cell); return toast("Ruins of the ancient " + r[1] + ", who fell in year " + fmt(r[2]) + "."); }
-    toast(v ? "Empty land. Nobody lives here yet." : "Open sea.");
+    if (v === 2 && ruinAt.has(cell)) {
+      var r = ruinAt.get(cell);
+      return toast(r[3] ? "Ruins of the old " + r[1] + " cities, left behind in year " + fmt(r[2]) + " when they all flew off to " + (r[3] === "moon" ? "the Moon." : "Mars.")
+        : "Ruins of the ancient " + r[1] + ", who fell in year " + fmt(r[2]) + ".");
+    }
+    if (v) toast(view === "moon" ? "Empty moon dust. Nobody lives here yet." : view === "mars" ? "Empty red desert. Nobody lives here yet." : "Empty land. Nobody lives here yet.");
+    else toast(view === "mars" ? "The ice cap. Far too cold to live on." : "Open sea.");
   }
 
   function toast(t) {
@@ -803,7 +992,8 @@
         var h = el("h3", null, "The " + c.n);
         h.id = "card-title";
         hv.appendChild(h);
-        hv.appendChild(el("p", null, c.alive ? c.en + " age · " + fmt(c.pop) + " Scrawlies · " + c.towns + " town" + (c.towns === 1 ? "" : "s")
+        hv.appendChild(el("p", null, c.alive ? c.en + " age · " + fmt(c.pop) + " Scrawlies · " + c.towns + " town" + (c.towns === 1 ? "" : "s") +
+          (c.wd === "moon" ? " · on the Moon" : c.wd === "mars" ? " · on Mars" : "")
           : "Fell in year " + fmt(c.fell) + ", after " + c.age + " years. Peak " + fmt(c.peak) + " Scrawlies."));
         head.appendChild(hv);
         cardEl.appendChild(head);
@@ -826,19 +1016,24 @@
           cardEl.appendChild(el("h4", null, "Neighbours"));
           var ul = el("ul");
           var words = { war: "at war", trade: "trading", friendly: "friendly", wary: "wary", neutral: "neutral" };
-          c.rel.forEach(function (o) { ul.appendChild(el("li", null, o.n + ": " + (words[o.s] || o.s))); });
+          c.rel.forEach(function (o) {
+            var li = el("li");
+            li.appendChild(o.id != null && civById.has(o.id) ? link(o.n, o.id) : document.createTextNode(o.n));
+            li.appendChild(document.createTextNode(": " + (words[o.s] || o.s)));
+            ul.appendChild(li);
+          });
           cardEl.appendChild(ul);
         }
         cardEl.appendChild(el("h4", null, "Their story"));
         var st = el("ul");
-        (c.story || []).forEach(function (e) { st.appendChild(el("li", null, "Year " + fmt(e.y) + ": " + e.t)); });
+        (c.story || []).forEach(function (e) { var li = el("li", null, "Year " + fmt(e.y) + ": "); linked(li, e.t, e.l, c.id); st.appendChild(li); });
         cardEl.appendChild(st);
         if (!c.wild && !c.hidden) {
           var b = rowButton("Report as rude", function () {
             if (b.dataset.sure) { report(c.id); closeCard(); } else { b.dataset.sure = "1"; b.textContent = "Tap again to report"; }
           });
         }
-        if (c.alive) rowButton("Show on globe", function () { turnTo = cellLL(c.home); zoom = Math.max(zoom, 4); closeCard(); });
+        if (c.alive) rowButton("Show on globe", function () { goWorld(c.wd || "earth"); turnTo = cellLL(c.home); zoom = Math.max(zoom, 4); closeCard(); });
         rowButton("Close", closeCard);
       }).catch(function (e) { cardEl.textContent = ""; cardEl.appendChild(el("p", null, e.message)); rowButton("Close", closeCard); });
     });
@@ -862,10 +1057,10 @@
         });
         cardEl.appendChild(el("h4", null, "Its story"));
         var st = el("ul");
-        (p.story || []).forEach(function (e) { st.appendChild(el("li", null, "Year " + fmt(e.y) + ": " + e.t)); });
+        (p.story || []).forEach(function (e) { var li = el("li", null, "Year " + fmt(e.y) + ": "); linked(li, e.t, e.l); st.appendChild(li); });
         cardEl.appendChild(st);
         var here = projects.find(function (q) { return q.id === id; });
-        if (here && here.k !== "ring" && here.k !== "moon") rowButton("Show on globe", function () { turnTo = cellLL(here.c); zoom = Math.max(zoom, 3); closeCard(); });
+        if (here && here.k !== "ring" && here.k !== "moon") rowButton("Show on globe", function () { goWorld("earth"); turnTo = cellLL(here.c); zoom = Math.max(zoom, 3); closeCard(); });
         rowButton("Close", closeCard);
       }).catch(function (e) { cardEl.textContent = ""; cardEl.appendChild(el("p", null, e.message)); rowButton("Close", closeCard); });
     });
