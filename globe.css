@@ -52,6 +52,15 @@
 }
 .g-zoom button:active { transform: translate(1px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 
+.g-worlds { position: absolute; left: 4px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 76px); }
+.g-worlds[hidden] { display: none; }
+.g-worlds button {
+  font: inherit; font-size: 18px; line-height: 1; color: var(--ink);
+  background: var(--card); border: 3px solid var(--ink); border-radius: 14px 10px 16px 10px;
+  padding: 6px 10px 8px; box-shadow: 2px 2px 0 var(--ink); cursor: pointer;
+}
+.g-worlds button.on { background: var(--ink); color: var(--card); box-shadow: none; transform: translate(1px, 2px); }
+
 .g-toast {
   position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%);
   max-width: 90%; margin: 0; padding: 6px 14px 8px;
@@ -73,8 +82,10 @@
 .g-news { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow-y: auto; }
 .g-news li { padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: 18px; line-height: 1.3; }
 .g-news li:last-child { border-bottom: 0; }
-.g-news button { all: unset; cursor: pointer; display: block; }
-.g-news button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.g-news .item { cursor: pointer; display: block; }
+.g-news .item:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.lnk { color: var(--blue); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; cursor: pointer; }
+.lnk:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .g-news .y { color: var(--soft); }
 
 /* ---------- cards ---------- */
