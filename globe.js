@@ -32,6 +32,7 @@
   var lon0 = 0, lat0 = 0.35, zoom = 1, turnTo = null, spinIdle = 0, t0 = performance.now(), T = 0;
   var W = 1, H = 1, dpr = 1;
   var picked = [], dots = [], shown = [], marks = [], pickAt = 0;
+  var focus = null; // the civ last tapped: only its wars and trade lines are drawn
   var refreshAt = 0, busy = false, toastTimer = 0;
 
   // ------------------------------------------------------------ colours
@@ -250,6 +251,7 @@
     (d.civs || []).forEach(function (a) {
       var c = { id: a[0], n: a[1], r: a[2], e: a[3], pop: a[4], home: a[5], col: a[6], towns: a[7], wild: a[8] === 1, cells: a[9] };
       c.en = (d.eras || [])[c.e] || "";
+      c.ix = civs.length; // its number in the map is ix + 3
       civs.push(c);
       civById.set(c.id, c);
     });
@@ -595,6 +597,7 @@
       gl.uniform1f(U.radius, radius() * dpr);
       gl.uniform1f(U.lon0, lon0);
       gl.uniform1f(U.lat0, lat0);
+      gl.uniform1i(U.mine, focus != null && civById.has(focus) ? civById.get(focus).ix + 3 : -1); // tapped civ's land in gold
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     drawOver();
@@ -608,11 +611,11 @@
     ctx.lineJoin = "round";
     shown = [];
     if (!g) return;
-    var br = baseR(), on = new Set(picked.map(function (c) { return c.id; }));
+    var br = baseR();
     function pairs(list, fn) {
       for (var i = 0; i + 1 < list.length; i += 2) {
         var a = list[i], b = list[i + 1];
-        if ((on.has(a) || on.has(b)) && civById.has(a) && civById.has(b)) {
+        if ((a === focus || b === focus) && civById.has(a) && civById.has(b)) {
           var pa = projCell(civById.get(a).home), pb = projCell(civById.get(b).home);
           if (pa[2] > 0.1 && pb[2] > 0.1) fn(pa, pb);
         }
@@ -622,6 +625,10 @@
     ctx.setLineDash([3, 8]);
     pairs(g.trade || [], function (a, b) { line([a, b], TRADE, 3); });
     ctx.setLineDash([]);
+    if (focus != null && civById.has(focus) && !picked.some(function (c) { return c.id === focus; })) {
+      var fq = projCell(civById.get(focus).home);  // no Scrawly on show: circle its capital
+      if (fq[2] > 0.1) { circle(fq[0], fq[1], 15, null, INK, 6); circle(fq[0], fq[1], 15, null, GOLD, 3); }
+    }
     dots.forEach(function (c) {
       var q = projCell(c.home);
       if (q[2] > 0.1) circle(q[0], q[1], 2.5, CARD, INK, 1.5);
@@ -655,6 +662,7 @@
       var k = br * 0.2 * Math.min(2.2, Math.max(1, Math.sqrt(zoom))) * (0.55 + 0.45 * q[2]);
       var hop = Math.max(0, Math.sin(T * 3 + c.id * 1.3)) * k * 0.25;
       shown.push([c, [q[0], q[1] - k * 0.4]]);
+      if (c.id === focus) { circle(q[0], q[1] - k * 0.42, k * 0.62, null, INK, 7); circle(q[0], q[1] - k * 0.42, k * 0.62, null, GOLD, 4); }
       if (faces.has(c.id)) drawFace(faces.get(c.id), q[0] - k * 0.5, q[1] - k * 0.85 - hop, k * 0.85);
       else circle(q[0], q[1] - hop - k * 0.2, k * 0.18, c.col !== "fffdf5" ? "#" + c.col : CARD, INK, 2);
       label(c.r, q[0], q[1] + 20, 20, INK, used);
@@ -718,12 +726,13 @@
     var best = null, bd = 56, bp = null;
     shown.forEach(function (it) { var d = Math.hypot(it[1][0] - x, it[1][1] - y); if (d < bd) { bd = d; best = it[0].id; } });
     marks.forEach(function (it) { var d = Math.hypot(it[1][0] - x, it[1][1] - y); if (d < bd) { bd = d; bp = it[0].id; } });
-    if (bp != null) return openProject(bp);
+    if (bp != null) { focus = null; return openProject(bp); }
     if (best != null) return openCiv(best);
     var cell = cellAt(x, y);
-    if (cell < 0) return;
+    if (cell < 0) { focus = null; return; }
     var v = valueAt(cell);
     if (v >= 3 && civs[v - 3]) return openCiv(civs[v - 3].id);
+    focus = null;
     if (v === 2 && ruinAt.has(cell)) { var r = ruinAt.get(cell); return toast("Ruins of the ancient " + r[1] + ", who fell in year " + fmt(r[2]) + "."); }
     toast(v ? "Empty land. Nobody lives here yet." : "Open sea.");
   }
@@ -784,6 +793,7 @@
   }
 
   function openCiv(id) {
+    focus = id;
     openCard(function () {
       api("/api/civ/" + id).then(function (c) {
         cardEl.textContent = "";
