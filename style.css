@@ -164,3 +164,31 @@ footer nav a { margin: 0 10px; color: var(--soft); }
 .play.small { font-size: 21px; padding: 8px 18px; transform: rotate(-1deg); box-shadow: 3px 4px 0 var(--ink); }
 .fine { color: var(--soft); font-size: 18px; }
 .tester-link { margin: 14px 0 0; font-size: 22px; }
+
+/* ---------- Globe banner (home) + test-phase badge ---------- */
+.beta {
+  display: inline-block; vertical-align: middle;
+  font-size: 15px; line-height: 1; padding: 4px 9px 5px;
+  background: #ffe9a8; color: var(--ink);
+  border: 2px dashed var(--ink); border-radius: 12px 9px 13px 8px;
+  transform: rotate(-3deg);
+}
+.globe-banner {
+  display: flex; align-items: center; gap: 16px;
+  max-width: 560px; margin: 26px auto 0; padding: 14px 18px;
+  text-align: left; text-decoration: none; color: var(--ink);
+  background: var(--card);
+  border: 3px solid var(--ink);
+  border-radius: 24px 16px 26px 18px / 18px 26px 16px 24px;
+  box-shadow: 4px 5px 0 var(--ink);
+  transform: rotate(.8deg);
+}
+.globe-banner:hover { transform: rotate(0) translateY(-2px); }
+.gb-globe { flex: none; width: 96px; height: 96px; animation: gb-bob 4s ease-in-out infinite; }
+@keyframes gb-bob { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg) translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .gb-globe { animation: none; } }
+.gb-text { display: block; }
+.gb-title { display: block; font-size: 27px; line-height: 1.1; }
+.gb-sub { display: block; color: var(--soft); font-size: 19px; margin: 4px 0; }
+.gb-go { display: inline-block; font-size: 20px; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+@media (max-width: 420px) { .gb-globe { width: 74px; height: 74px; } .gb-title { font-size: 24px; } }
