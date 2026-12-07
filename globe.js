@@ -217,12 +217,25 @@
     api("/api/globe").then(function (d) {
       busy = false;
       take(d);
-      refreshAt = performance.now() + Math.max(30, (d.tick || 180) * 0.5) * 1000;
+      refreshAt = performance.now() + 2000; // then ask how long until the next year
     }).catch(function () {
       busy = false;
       statsEl.textContent = "The Globe is napping. Trying again soon...";
       refreshAt = performance.now() + 30000;
     });
+  }
+
+  // a tiny question every few seconds: has a new year started? Only then fetch the whole globe.
+  function check() {
+    if (busy) return;
+    if (!g) { refresh(); return; }
+    busy = true;
+    refreshAt = performance.now() + 60000;
+    api("/api/health").then(function (h) {
+      busy = false;
+      if (h.year !== g.year) refresh();
+      else refreshAt = performance.now() + Math.max(2, Math.min(20, (typeof h.next_in === "number" ? h.next_in : 10) + 1)) * 1000;
+    }).catch(function () { busy = false; refresh(); });
   }
 
   function take(d) {
@@ -571,7 +584,7 @@
       if (spinIdle > 0) lon0 += dt * 0.05;
     }
     if (now > pickAt) { pick(); pickAt = now + 300; }
-    if (g && now > refreshAt && dim.hidden) refresh();
+    if (g && now > refreshAt && dim.hidden) check();
 
     if (gl && prog) {
       gl.clearColor(0, 0, 0, 0);
