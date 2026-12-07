@@ -39,6 +39,7 @@
   // Earth, the Moon and Mars; "view" is the one on screen. civs, cells and ruinAt belong to it, civById holds every world's civs.
   var worlds = {}, view = "earth", GW = 1, GH = 1;
   var rockets = [], seenLaunch = new Set();
+  var routes = new Map(); // roads and trade routes worked out once per globe year: key -> {pts, kind}
   var faces = new Map(), asked = new Set();
   var lon0 = 0, lat0 = 0.35, zoom = 1, turnTo = null, spinIdle = 0, t0 = performance.now(), T = 0;
   var W = 1, H = 1, dpr = 1;
@@ -262,6 +263,7 @@
       var c = { id: a[0], n: a[1], r: a[2], e: a[3], pop: a[4], home: a[5], col: a[6], towns: a[7], wild: a[8] === 1, cells: a[9] };
       c.en = (eras || [])[c.e] || "";
       c.wd = name;
+      c.tw = Array.isArray(a[10]) ? a[10] : []; // its other towns, for roads
       c.ix = list.length; // its number in the map is ix + 3
       list.push(c);
     });
@@ -288,6 +290,7 @@
       " · a new year every " + (function (t) {
         return t < 60 ? Math.round(t) + " seconds" : t < 90 ? "minute" : Math.round(t / 60) + " minutes";
       })(d.tick || 180);
+    routes.clear();
     useWorld(worlds[view] ? view : "earth");
     takeLaunches(d.launches);
     fillNews();
@@ -714,12 +717,14 @@
         }
       }
     }
+    if (view === "moon") spots(CRATERS, "rgba(29, 43, 83, .06)", "rgba(29, 43, 83, .2)");
+    else if (view === "mars") spots(PATCHES, "rgba(120, 52, 20, .13)", null);
+    if (zoom >= 2.5) drawRoads();
+    drawTraffic();
     pairs(g.wars || [], zigzag);
     ctx.setLineDash([3, 8]);
     pairs(g.trade || [], function (a, b) { line([a, b], TRADE, 3); });
     ctx.setLineDash([]);
-    if (view === "moon") spots(CRATERS, "rgba(29, 43, 83, .06)", "rgba(29, 43, 83, .2)");
-    else if (view === "mars") spots(PATCHES, "rgba(120, 52, 20, .13)", null);
     if (focus != null && civById.has(focus) && civById.get(focus).wd === view && !picked.some(function (c) { return c.id === focus; })) {
       var fq = projCell(civById.get(focus).home);  // no Scrawly on show: circle its capital
       if (fq[2] > 0.1) { circle(fq[0], fq[1], 15, null, INK, 6); circle(fq[0], fq[1], 15, null, GOLD, 3); }
@@ -764,6 +769,142 @@
       label(c.r, q[0], q[1] + 20, 20, INK, used);
     });
     drawRockets(used);
+  }
+
+  // ------------------------------------------------------------ roads and traffic
+
+  function vecCell(v) {
+    var lat = Math.asin(Math.max(-1, Math.min(1, v[1]))) * 180 / Math.PI, lon = Math.atan2(v[0], v[2]) * 180 / Math.PI;
+    var j = Math.min(GH - 1, Math.max(0, Math.floor((90 - lat) / 180 * GH)));
+    var i = Math.min(GW - 1, Math.max(0, Math.floor((lon + 180) / 360 * GW)));
+    return j * GW + i;
+  }
+  // the way between two cells: points along the globe, and whether it crosses water (or Mars ice)
+  function route(a, b) {
+    var key = view + ":" + a + ":" + b;
+    if (routes.has(key)) return routes.get(key);
+    var va = cellV(a), vb = cellV(b);
+    var ang = Math.acos(Math.max(-1, Math.min(1, va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2])));
+    var n = Math.max(2, Math.min(40, Math.ceil(ang * GW / 6))), pts = [], wet = 0;
+    for (var i = 0; i <= n; i++) {
+      var t = i / n, v = norm([va[0] + (vb[0] - va[0]) * t, va[1] + (vb[1] - va[1]) * t, va[2] + (vb[2] - va[2]) * t]);
+      pts.push(v);
+      if (valueAt(vecCell(v)) === 0) wet++;
+    }
+    var r = { pts: pts, ang: ang, wet: wet };
+    routes.set(key, r);
+    return r;
+  }
+
+  // up close, roads join each civ's towns to its capital, and trading neighbours to each other
+  function drawRoads() {
+    var list = picked.concat(dots), drawn = 0;
+    var modern = view !== "earth";
+    // only short ones: far-off towns and long trade routes would turn into spaghetti again
+    function road(r, era, max) {
+      if (r.wet || r.ang > max || drawn > 250) return;
+      var q = r.pts.map(function (v) { return projV(v, 1); });
+      if (q.every(function (p) { return p[2] < 0.1; })) return;
+      drawn++;
+      if (modern || era >= 4) {
+        line3(q, "rgba(29, 43, 83, .3)", 4, true);
+        line3(q, "#a3a9b8", 2, true);
+      } else if (era >= 2) {
+        line3(q, "rgba(29, 43, 83, .3)", 4, true);
+        line3(q, "#c7a46b", 2, true);
+      } else {
+        ctx.setLineDash([4, 5]);
+        line3(q, "rgba(120, 86, 40, .75)", 2.5, true);
+        ctx.setLineDash([]);
+      }
+    }
+    var seen = new Set();
+    list.forEach(function (c) { seen.add(c.id); c.tw.forEach(function (t) { road(route(c.home, t), c.e, 0.12); }); });
+    var tr = g.trade || [];
+    for (var i = 0; i + 1 < tr.length; i += 2) {
+      if (!seen.has(tr[i]) && !seen.has(tr[i + 1])) continue;
+      var ca = civById.get(tr[i]), cb = civById.get(tr[i + 1]);
+      if (ca && cb && ca.wd === view && cb.wd === view) road(route(ca.home, cb.home), Math.min(ca.e, cb.e), 0.06);
+    }
+  }
+
+  // a few carts, cars, boats and planes going back and forth on trade routes in view
+  var BOAT = "#f4efe0", CAR = ["#e4572e", "#3a7bd5", "#3fa34d", "#ffd23f"];
+  function drawTraffic() {
+    var tr = g.trade || [], n = 0, br = baseR();
+    var k = br * 0.05 * Math.min(2.2, Math.max(1, Math.sqrt(zoom)));
+    for (var i = 0; i + 1 < tr.length && n < 12; i += 2) {
+      var ca = civById.get(tr[i]), cb = civById.get(tr[i + 1]);
+      if (!ca || !cb || ca.wd !== view || cb.wd !== view) continue;
+      var pa = projCell(ca.home), pb = projCell(cb.home);
+      if (pa[2] < 0.1 && pb[2] < 0.1) continue;
+      var r = route(ca.home, cb.home), era = Math.max(ca.e, cb.e);
+      if (r.ang < 0.004) continue;
+      var kind = view !== "earth" ? (view === "moon" ? "hover" : "rover")
+        : era >= 4 && r.ang > 0.1 ? "plane" : r.wet ? "boat" : era >= 5 ? "hover" : era >= 2 ? "car" : "cart";
+      var speed = kind === "plane" ? 0.09 : kind === "boat" ? 0.035 : 0.025;
+      var dur = Math.max(6, Math.min(45, r.ang / speed)), seed = (tr[i] * 31 + tr[i + 1] * 17) % 97;
+      var u = (T / dur + seed / 97) % 2, back = u > 1, t = back ? 2 - u : u;
+      var m = r.pts.length - 1, f = t * m, j = Math.min(m - 1, Math.floor(f)), ft = f - j;
+      var a = r.pts[j], b = r.pts[j + 1];
+      var v = norm([a[0] + (b[0] - a[0]) * ft, a[1] + (b[1] - a[1]) * ft, a[2] + (b[2] - a[2]) * ft]);
+      var h = kind === "plane" ? 1.03 + 0.05 * Math.sin(Math.PI * t) : kind === "hover" ? 1.01 : 1;
+      var p = projV(v, h), p2 = projV(back ? a : b, h);
+      if (p[2] < 0.08 || p[0] < -20 || p[1] < -20 || p[0] > W + 20 || p[1] > H + 20) continue;
+      var dx = p2[0] - p[0], dy = p2[1] - p[1];
+      n++;
+      vehicle(kind, p[0], p[1], dx, dy, k, CAR[(tr[i] + tr[i + 1]) % 4], era);
+    }
+  }
+  function vehicle(kind, x, y, dx, dy, k, col, era) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK;
+    if (kind === "plane") {
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.beginPath();
+      ctx.moveTo(k * 1.1, 0); ctx.lineTo(-k * 0.9, -k * 0.18); ctx.lineTo(-k * 0.9, k * 0.18); ctx.closePath();
+      ctx.fillStyle = CARD; ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * 0.2, 0); ctx.lineTo(-k * 0.25, -k * 0.85); ctx.lineTo(-k * 0.45, -k * 0.85); ctx.lineTo(-k * 0.2, 0);
+      ctx.lineTo(-k * 0.45, k * 0.85); ctx.lineTo(-k * 0.25, k * 0.85); ctx.closePath();
+      ctx.fillStyle = col; ctx.fill(); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    // everything else is seen from the side and faces the way it goes
+    if (dx < 0) ctx.scale(-1, 1);
+    var tilt = Math.max(-0.4, Math.min(0.4, Math.atan2(dy, Math.abs(dx) || 1)));
+    ctx.rotate(tilt);
+    if (kind === "boat") {
+      ctx.beginPath();
+      ctx.moveTo(-k * 0.8, -k * 0.15); ctx.lineTo(k * 0.8, -k * 0.15); ctx.lineTo(k * 0.5, k * 0.25); ctx.lineTo(-k * 0.55, k * 0.25); ctx.closePath();
+      ctx.fillStyle = "#b8862b"; ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      if (era >= 3) { ctx.rect(-k * 0.35, -k * 0.55, k * 0.5, k * 0.4); ctx.fillStyle = BOAT; }
+      else { ctx.moveTo(-k * 0.05, -k * 0.15); ctx.lineTo(-k * 0.05, -k * 0.95); ctx.lineTo(k * 0.55, -k * 0.25); ctx.closePath(); ctx.fillStyle = BOAT; }
+      ctx.fill(); ctx.stroke();
+    } else if (kind === "hover") {
+      ctx.beginPath();
+      ctx.ellipse(0, -k * 0.2, k * 0.75, k * 0.28, 0, 0, Math.PI * 2);
+      ctx.fillStyle = col; ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, -k * 0.38, k * 0.3, k * 0.2, 0, Math.PI, Math.PI * 2);
+      ctx.fillStyle = "#9ad1f5"; ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 210, 63, .8)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-k * 0.5, k * 0.18); ctx.lineTo(k * 0.5, k * 0.18); ctx.stroke();
+    } else {
+      var body = kind === "cart" ? "#b8862b" : kind === "rover" ? "#e8e2d0" : col;
+      ctx.beginPath();
+      if (kind === "car") { ctx.moveTo(-k * 0.75, 0); ctx.lineTo(-k * 0.75, -k * 0.35); ctx.lineTo(-k * 0.3, -k * 0.35); ctx.lineTo(-k * 0.15, -k * 0.6); ctx.lineTo(k * 0.35, -k * 0.6); ctx.lineTo(k * 0.5, -k * 0.35); ctx.lineTo(k * 0.75, -k * 0.3); ctx.lineTo(k * 0.75, 0); ctx.closePath(); }
+      else ctx.rect(-k * 0.6, -k * 0.5, k * 1.2, k * 0.5);
+      ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+      if (kind === "rover") { ctx.beginPath(); ctx.moveTo(k * 0.3, -k * 0.5); ctx.lineTo(k * 0.45, -k * 0.95); ctx.stroke(); circle(k * 0.45, -k * 0.98, k * 0.08, WAR, INK, 1.5); }
+      var wheels = kind === "rover" ? [-0.45, 0, 0.45] : [-0.4, 0.4];
+      wheels.forEach(function (w) { circle(k * w, k * 0.05, k * 0.17, INK); circle(k * w, k * 0.05, k * 0.07, CARD); });
+    }
+    ctx.restore();
   }
 
   // made-up craters for the Moon and dark dusty patches for Mars: [lat, lon, size in degrees]
