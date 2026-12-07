@@ -133,3 +133,5 @@
   .g-home img { width: 112px; }
   .g-title h1 { font-size: 28px; }
 }
+.g-title .beta { font-size: 13px; padding: 3px 7px 4px; }
+.g-beta-note { background: #fff4cc; border: 2px dashed var(--ink); border-radius: 12px; padding: 8px 10px; color: var(--ink) !important; font-size: 17px; }
