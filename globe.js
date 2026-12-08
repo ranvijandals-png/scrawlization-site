@@ -283,8 +283,13 @@
     civById.clear();
     var total = 0;
     Object.keys(worlds).forEach(function (k) { worlds[k].civs.forEach(function (c) { civById.set(c.id, c); total++; }); });
-    projects = (d.projects || []).filter(function (a) { return a.length >= 10; }).map(function (a) {
-      return { id: a[0], k: a[1], n: a[2], c: a[3], c2: a[4], pct: a[5], st: a[6], lead: a[7], ta: a[8], tb: a[9] };
+    // projects on every world, with cells counted on that world
+    projects = [];
+    ["earth", "moon", "mars"].forEach(function (wd) {
+      var list = wd === "earth" ? d.projects : ((d.space || {})[wd] || {}).projects;
+      (list || []).forEach(function (a) {
+        if (a.length >= 10) projects.push({ id: a[0], k: a[1], n: a[2], c: a[3], c2: a[4], pct: a[5], st: a[6], lead: a[7], ta: a[8], tb: a[9], wd: wd });
+      });
     });
     statsEl.textContent = "Year " + fmt(d.year) + " · " + fmt(total) + " civilization" + (total === 1 ? "" : "s") +
       " · a new year every " + (function (t) {
@@ -436,8 +441,8 @@
         if (!faces.has(v[1].id) && !asked.has(v[1].id)) want.push(v[1].id);
       } else if (zoom >= 2 && dots.length < MAX_DOTS) dots.push(v[1]);
     });
-    if (view === "earth") projects.forEach(function (p) {
-      if (p.k === "statue" && !faces.has(p.lead) && !asked.has(p.lead) && want.length < 40) want.push(p.lead);
+    projects.forEach(function (p) {
+      if (p.k === "statue" && p.wd === view && !faces.has(p.lead) && !asked.has(p.lead) && want.length < 40) want.push(p.lead);
     });
     if (want.length) askFaces(want.slice(0, 40));
   }
@@ -515,12 +520,13 @@
     marks = [];
     var br = baseR();
     projects.forEach(function (p) {
+      if (p.wd !== view) return;
       var done = p.st === 1, gone = p.st === 2;
       var frac = done ? 1 : Math.min(1, Math.max(0.2, p.pct / 100));
       var ink = gone ? RUIN : INK;
       var s = br * 0.2 * Math.min(2.6, Math.max(1, Math.sqrt(zoom)));
       var upto = done ? 1 : Math.min(1, Math.max(0.05, p.pct / 100));
-      if (p.k === "railway" || p.k === "bridge") {
+      if (p.k === "railway" || p.k === "bridge" || p.k === "canal") {
         if (p.c2 < 0) return;
         var a = cellV(p.c), b = cellV(p.c2);
         var dd = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -534,6 +540,12 @@
           line3(deck, gone ? "#b9bcc6" : STONE, 4);
           var mid = deck[Math.floor(deck.length / 2)];
           if (!hidden(mid)) marks.push([p, mid]);
+        } else if (p.k === "canal") {
+          var water = arc(a, b, n, upto, function () { return 1; });
+          line3(water, ink, 8, true);
+          line3(water, gone ? "#b9bcc6" : "#6fa8dc", 5, true);
+          var m3 = water[Math.floor(water.length / 2)];
+          if (m3[2] > 0.1) marks.push([p, m3]);
         } else {
           var track = arc(a, b, n, upto, function () { return 1; });
           line3(track, ink, 6, true);
@@ -632,6 +644,50 @@
           ctx.closePath();
           ctx.fillStyle = "rgba(255, 210, 63, .35)"; ctx.fill();
           circle(lx, ly, s * 0.12, GOLD, ink, 2);
+        }
+      } else if (p.k === "dome") {
+        // a glass dome over a tiny city, rising as it is built
+        var gr = s * 0.55;
+        for (var b2 = 0; b2 < 3; b2++) {
+          var bw = gr * 0.28, bh = gr * (0.35 + 0.2 * ((b2 + p.id) % 3)), bx = x - gr * 0.55 + b2 * gr * 0.4;
+          ctx.fillStyle = gone ? col : CARD; ctx.fillRect(bx, y - bh, bw, bh);
+          ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.strokeRect(bx, y - bh, bw, bh);
+        }
+        ctx.beginPath();
+        ctx.ellipse(x, y, gr, gr * frac, 0, Math.PI, Math.PI * 2);
+        ctx.closePath();
+        ctx.fillStyle = gone ? "rgba(138, 143, 158, .3)" : "rgba(191, 230, 255, .55)"; ctx.fill();
+        ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.stroke();
+      } else if (p.k === "face") {
+        // a huge face carved flat into the ground, drawn bit by bit
+        var fr = s * 0.55, fy = y - fr * 0.6;
+        ctx.beginPath();
+        ctx.ellipse(x, fy, fr, fr * 0.6, 0, 0, Math.PI * 2 * frac);
+        if (done) { ctx.fillStyle = gone ? "rgba(138, 143, 158, .3)" : "#d9925f"; ctx.fill(); }
+        ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.stroke();
+        if (frac > 0.5) {
+          circle(x - fr * 0.35, fy - fr * 0.12, fr * 0.1, ink);
+          circle(x + fr * 0.35, fy - fr * 0.12, fr * 0.1, ink);
+          line([[x, fy - fr * 0.05], [x + fr * 0.05, fy + fr * 0.15]], ink, 2.5);
+        }
+        if (frac > 0.8) {
+          ctx.beginPath(); ctx.arc(x, fy + fr * 0.1, fr * 0.4, 0.4, Math.PI - 0.4);
+          ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.stroke();
+        }
+      } else if (p.k === "weather") {
+        // a tall tower that puffs out little clouds once it works
+        var th = s * 1.5 * frac;
+        ctx.beginPath();
+        ctx.moveTo(x - s * 0.2, y); ctx.lineTo(x + s * 0.2, y); ctx.lineTo(x + s * 0.1, y - th); ctx.lineTo(x - s * 0.1, y - th); ctx.closePath();
+        ctx.fillStyle = gone ? col : "#b9c0d0"; ctx.fill();
+        ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = ink; ctx.fillRect(x - s * 0.17, y - th - s * 0.12, s * 0.34, s * 0.12);
+        if (done) {
+          for (var pf = 0; pf < 3; pf++) {
+            var kk = ((T * 0.25 + pf / 3 + p.id * 0.13) % 1 + 1) % 1;
+            var px = x + Math.sin(kk * 5 + pf) * s * 0.3 + kk * s * 0.5, py = y - th - s * 0.2 - kk * s * 1.2, pr = s * (0.12 + kk * 0.2);
+            circle(px, py, pr, "rgba(255, 255, 255, " + (0.9 * (1 - kk)).toFixed(2) + ")", "rgba(29, 43, 83, " + (0.5 * (1 - kk)).toFixed(2) + ")", 2);
+          }
         }
       } else if (p.k === "telescope") {
         var dr = s * 0.45;
@@ -750,8 +806,7 @@
       });
     }
     var used = [];
-    if (view === "earth") drawProjects(used);
-    else marks = [];
+    drawProjects(used);
     var caps = [];
     picked.forEach(function (c) {
       var q = projCell(c.home);
@@ -1201,7 +1256,7 @@
         (p.story || []).forEach(function (e) { var li = el("li", null, "Year " + fmt(e.y) + ": "); linked(li, e.t, e.l); st.appendChild(li); });
         cardEl.appendChild(st);
         var here = projects.find(function (q) { return q.id === id; });
-        if (here && here.k !== "ring" && here.k !== "moon") rowButton("Show on globe", function () { goWorld("earth"); turnTo = cellLL(here.c); zoom = Math.max(zoom, 3); closeCard(); });
+        if (here && here.k !== "ring" && here.k !== "moon") rowButton("Show on globe", function () { goWorld(here.wd); turnTo = cellLL(here.c); zoom = Math.max(zoom, 3); closeCard(); });
         rowButton("Close", closeCard);
       }).catch(function (e) { cardEl.textContent = ""; cardEl.appendChild(el("p", null, e.message)); rowButton("Close", closeCard); });
     });
