@@ -35,8 +35,8 @@
   var cardEl = document.getElementById("card");
   var cardRow = document.getElementById("card-row");
 
-  var g = null, civs = [], civById = new Map(), ruinAt = new Map(), projects = [], cells = null;
-  // Earth, the Moon and Mars; "view" is the one on screen. civs, cells and ruinAt belong to it, civById holds every world's civs.
+  var g = null, civs = [], civById = new Map(), ruinAt = new Map(), projects = [], cells = null, dozers = [];
+  // Earth, the Moon and Mars; "view" is the one on screen. civs, cells, ruinAt and dozers belong to it, civById holds every world's civs.
   var worlds = {}, view = "earth", GW = 1, GH = 1;
   var rockets = [], seenLaunch = new Set();
   var routes = new Map(); // roads and trade routes worked out once per globe year: key -> {pts, kind}
@@ -269,7 +269,9 @@
       list.push(c);
     });
     (m.ruins || []).forEach(function (r) { ra.set(r[0], r); });
-    return { w: m.w, h: m.h, cells: cl, civs: list, ruinAt: ra };
+    // bulldozer crews clearing old ruins: [cell, next cell, firm]
+    var dz = (Array.isArray(m.dozers) ? m.dozers : []).filter(function (d) { return Array.isArray(d) && d.length >= 2; });
+    return { w: m.w, h: m.h, cells: cl, civs: list, ruinAt: ra, dozers: dz };
   }
 
   function take(d) {
@@ -307,7 +309,7 @@
     var w = worlds[name] || worlds.earth;
     if (!w) return;
     view = worlds[name] ? name : "earth";
-    civs = w.civs; cells = w.cells; ruinAt = w.ruinAt; GW = w.w; GH = w.h;
+    civs = w.civs; cells = w.cells; ruinAt = w.ruinAt; dozers = w.dozers; GW = w.w; GH = w.h;
     if (gl && prog) uploadMap();
     worldTabs();
     pickAt = 0;
@@ -788,6 +790,7 @@
     else if (view === "mars") spots(PATCHES, "rgba(120, 52, 20, .13)", null);
     if (zoom >= 2.5) drawRoads();
     drawTraffic();
+    drawDozers();
     pairs(g.wars || [], zigzag);
     ctx.setLineDash([3, 8]);
     pairs(g.trade || [], function (a, b) { line([a, b], TRADE, 3); });
@@ -970,6 +973,53 @@
       var wheels = kind === "rover" ? [-0.45, 0, 0.45] : [-0.4, 0.4];
       wheels.forEach(function (w) { circle(k * w, k * 0.05, k * 0.17, INK); circle(k * w, k * 0.05, k * 0.07, CARD); });
     }
+    ctx.restore();
+  }
+
+  // bulldozers trundling between the old ruins they are clearing, kicking up dust
+  var DOZER = "#f6b40e", DUST = "184, 134, 43";
+  function drawDozers() {
+    var k = baseR() * 0.065 * Math.min(2.2, Math.max(1, Math.sqrt(zoom)));
+    dozers.forEach(function (d, i) {
+      var va = cellV(d[0]), vb = cellV(d[1]);
+      var u = (T / 9 + i * 0.37) % 2, fwd = u < 1, t = fwd ? u : 2 - u;
+      t = t * t * (3 - 2 * t);
+      var p = projV(norm([va[0] + (vb[0] - va[0]) * t, va[1] + (vb[1] - va[1]) * t, va[2] + (vb[2] - va[2]) * t]), 1);
+      var pa = projV(va, 1), pb = projV(vb, 1), dx = pb[0] - pa[0], dy = pb[1] - pa[1];
+      if (Math.abs(dx) + Math.abs(dy) < 3) { // nowhere to drive to: push back and forth on the spot
+        dx = 1; dy = 0;
+        p = [p[0] + Math.sin(T * 1.7 + i) * k * 0.35, p[1], p[2]];
+        fwd = Math.cos(T * 1.7 + i) > 0;
+      }
+      if (p[2] < 0.1 || p[0] < -30 || p[1] < -30 || p[0] > W + 30 || p[1] > H + 30) return;
+      bulldozer(p[0], p[1], dx, dy, k, fwd);
+    });
+  }
+  function bulldozer(x, y, dx, dy, k, dust) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (dx < 0) ctx.scale(-1, 1);
+    ctx.rotate(Math.max(-0.35, Math.min(0.35, Math.atan2(dy, Math.abs(dx) || 1))));
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK;
+    function poly(pts, fill) {
+      ctx.beginPath();
+      pts.forEach(function (q, j) { if (j) ctx.lineTo(q[0] * k, q[1] * k); else ctx.moveTo(q[0] * k, q[1] * k); });
+      ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+    }
+    if (dust) for (var j = 0; j < 3; j++) {
+      var f = (T * 1.4 + j / 3) % 1;
+      circle(k * (0.95 + f * 0.55), k * (0.1 - f * 0.5), k * (0.12 + f * 0.2), "rgba(" + DUST + ", " + (0.5 * (1 - f)).toFixed(2) + ")");
+    }
+    poly([[-0.78, 0.02], [0.45, 0.02], [0.53, 0.13], [0.45, 0.25], [-0.78, 0.25], [-0.86, 0.13]], INK); // tracks
+    [-0.6, -0.2, 0.2].forEach(function (w) { circle(k * w, k * 0.13, k * 0.07, STEEL); });
+    poly([[-0.72, 0.02], [-0.72, -0.38], [0.38, -0.38], [0.38, 0.02]], DOZER); // body
+    poly([[-0.64, -0.38], [-0.64, -0.84], [-0.1, -0.84], [0.02, -0.38]], DOZER); // cab
+    poly([[-0.55, -0.47], [-0.55, -0.74], [-0.17, -0.74], [-0.11, -0.47]], "#9ad1f5"); // window
+    ctx.beginPath(); ctx.moveTo(k * 0.2, k * -0.38); ctx.lineTo(k * 0.2, k * -0.62); ctx.stroke(); // exhaust
+    ctx.beginPath(); ctx.moveTo(k * 0.3, k * -0.15); ctx.lineTo(k * 0.62, k * -0.02); ctx.stroke(); // arm
+    poly([[0.58, -0.56], [0.8, -0.5], [0.88, 0.25], [0.6, 0.25]], STEEL); // blade
     ctx.restore();
   }
 
