@@ -45,6 +45,7 @@
   var W = 1, H = 1, dpr = 1;
   var picked = [], dots = [], shown = [], marks = [], pickAt = 0;
   var focus = null; // the civ last tapped: only its wars and trade lines are drawn
+  var MAX_LINES = 4; // war and trade lines drawn for the tapped civ, nearest first
   var refreshAt = 0, busy = false, toastTimer = 0;
 
   // ------------------------------------------------------------ colours
@@ -763,15 +764,25 @@
     shown = [];
     if (!g) return;
     var br = baseR();
+    // the tapped civ's lines, nearest few first: on Mars one civ can have dozens of wars and trade partners
     function pairs(list, fn) {
+      var me = civById.get(focus);
+      if (!me || me.wd !== view) return;
+      var mv = cellV(me.home), others = [];
       for (var i = 0; i + 1 < list.length; i += 2) {
-        var a = list[i], b = list[i + 1];
-        var ca = civById.get(a), cb = civById.get(b);
-        if ((a === focus || b === focus) && ca && cb && ca.wd === view && cb.wd === view) {
-          var pa = projCell(ca.home), pb = projCell(cb.home);
-          if (pa[2] > 0.1 && pb[2] > 0.1) fn(pa, pb);
+        var o = list[i] === focus ? list[i + 1] : list[i + 1] === focus ? list[i] : null;
+        var co = o != null && civById.get(o);
+        if (co && co.wd === view) {
+          var ov = cellV(co.home);
+          others.push([Math.hypot(ov[0] - mv[0], ov[1] - mv[1], ov[2] - mv[2]), co]);
         }
       }
+      others.sort(function (x, y) { return x[0] - y[0]; });
+      var pm = projCell(me.home);
+      others.slice(0, MAX_LINES).forEach(function (it) {
+        var po = projCell(it[1].home);
+        if (pm[2] > 0.1 && po[2] > 0.1) fn(pm, po);
+      });
     }
     if (view === "moon") spots(CRATERS, "rgba(29, 43, 83, .06)", "rgba(29, 43, 83, .2)");
     else if (view === "mars") spots(PATCHES, "rgba(120, 52, 20, .13)", null);
