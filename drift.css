@@ -1,0 +1,122 @@
+/* Doodle Drift page */
+.dd-top { padding: 12px 0 0; font-size: 19px; }
+.dd-top a { color: var(--soft); text-decoration: none; }
+
+.dd-hero { text-align: center; padding: 6px 0 4px; }
+.dd-hero h1 { margin: 0; line-height: 1; font-weight: normal; }
+.dd-hero h1 img { display: block; width: min(480px, 92%); height: auto; margin: 0 auto; }
+/* the game's subtitle: plain navy handwriting with a hand-drawn underline (not rainbow) */
+.dd-sub {
+  display: inline-block; position: relative;
+  font-size: clamp(38px, 9vw, 58px); color: var(--ink);
+  padding: 0 14px 6px; margin-top: 2px;
+}
+.dd-sub::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
+  background: var(--ink); border-radius: 3px; transform: rotate(-.6deg);
+}
+.dd-tag { font-size: clamp(22px, 5vw, 28px); color: var(--soft); margin: 8px 0 2px; }
+.dd-blurb { color: var(--soft); max-width: 34em; margin: 0 auto 14px; font-size: 19px; }
+.dd-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 22px; }
+.dd-cta .play { font-size: 22px; padding: 8px 22px 8px 14px; }
+.dd-jump { font-size: 22px; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+.dd-shots {
+  display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory;
+  padding: 22px 16px 18px; margin: 0 -16px; -webkit-overflow-scrolling: touch;
+}
+.dd-shots img {
+  flex: none; width: 300px; height: auto; aspect-ratio: 16 / 9;
+  border: 3px solid var(--ink); border-radius: 14px; background: var(--card);
+  scroll-snap-align: center;
+}
+.dd-shots img:nth-child(odd) { transform: rotate(-1deg); }
+.dd-shots img:nth-child(even) { transform: rotate(1deg); }
+@media (min-width: 980px) { .dd-shots { justify-content: center; } }
+
+/* ---------- records ---------- */
+.dd-rec { margin: 8px 0 10px; scroll-margin-top: 8px; }
+.dd-rec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.dd-rec h2 { font-weight: normal; font-size: 32px; margin: 0; }
+.dd-status { margin: 0; color: var(--soft); }
+.dd-status.off { color: var(--red); }
+
+.dd-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 12px; }
+.dd-box {
+  background: var(--card); border: 3px solid var(--ink); padding: 8px 14px;
+  border-radius: 18px 12px 20px 14px / 14px 20px 12px 18px;
+}
+.dd-box h3 { margin: 0; font-weight: normal; font-size: 20px; color: var(--soft); }
+.dd-big { margin: 0; font-size: 23px; line-height: 1.2; }
+.dd-box .fine { margin: 2px 0 0; font-size: 16px; }
+.dd-mini { list-style: none; padding: 0; margin: 2px 0 0; font-size: 18px; }
+.dd-mini .dd-when { color: var(--soft); font-size: 16px; }
+
+.dd-board { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.dd-switch {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  background: var(--card); border: 3px solid var(--ink); border-radius: 14px 10px 16px 10px;
+  padding: 2px 14px; margin-bottom: 8px; font-size: 19px;
+}
+.dd-switch input { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; }
+.dd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.dd-t {
+  font: inherit; color: var(--ink); text-align: center; cursor: pointer;
+  background: var(--card); border: 3px solid var(--ink); border-radius: 12px 9px 13px 8px;
+  padding: 3px 4px; line-height: 1.1; min-height: 52px;
+}
+.dd-t.on { background: var(--gold); }
+.dd-tn { display: block; font-size: 17px; }
+.dd-tr { display: block; font-size: 14px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dd-t.on .dd-tr { color: var(--ink); }
+
+.dd-panel {
+  background: var(--card); border: 3px solid var(--ink); padding: 8px 16px 6px;
+  border-radius: 22px 14px 24px 16px / 16px 24px 14px 22px;
+}
+.dd-panel h3 { margin: 0 0 2px; font-weight: normal; font-size: 25px; text-align: center; }
+.dd-top10 { list-style: none; padding: 0; margin: 0; }
+.dd-top10 li, .dd-mini li { display: flex; gap: 8px; line-height: 1.35; }
+.dd-rk { min-width: 1.6em; color: var(--soft); }
+.dd-nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-tm { font-variant-numeric: tabular-nums; }
+.dd-top10 li.wr { font-size: 1.12em; }
+.dd-top10 li.wr .dd-nm::after { content: " \1F3C6"; font-size: .8em; }
+.dd-empty { color: var(--soft); display: block !important; }
+.dd-panel .fine { margin: 4px 0 0; text-align: center; font-size: 16px; }
+.dd-note { margin: 10px 0 0; font-size: 16px; }
+
+@media (max-width: 640px) {
+  .dd-board { grid-template-columns: minmax(0, 1fr); }
+  .dd-strip { grid-template-columns: minmax(0, 1fr); }
+  .dd-tn { font-size: 15px; }
+  .dd-tr { font-size: 13px; }
+  .dd-shots img { width: 260px; }
+}
+
+/* phones held sideways: the records section fills one screen */
+@media (orientation: landscape) and (max-height: 500px) {
+  body { font-size: 17px; }
+  .dd-rec { min-height: 100vh; }
+  .dd-rec h2 { font-size: 24px; }
+  .dd-rec { display: flex; flex-direction: column; }
+  .dd-strip { order: 3; margin: 8px 0 0; gap: 10px; align-items: start; }
+  .dd-box { padding: 2px 12px; border-width: 2px; }
+  .dd-box h3 { display: inline; font-size: 15px; }
+  .dd-box h3::after { content: ": "; white-space: pre; }
+  .dd-big { display: inline; font-size: 16px; }
+  .dd-box .fine, .dd-mini li:not(.dd-when) { display: none; }
+  .dd-mini { display: inline; margin-left: 6px; }
+  .dd-mini .dd-when { display: inline; font-size: 13px; }
+  .dd-board { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; }
+  .dd-switch { padding: 0 10px; margin-bottom: 4px; font-size: 16px; }
+  .dd-grid { gap: 4px; }
+  .dd-t { min-height: 0; padding: 1px 3px; border-width: 2px; }
+  .dd-tn { font-size: 14px; }
+  .dd-tr { font-size: 12px; }
+  .dd-panel { padding: 4px 12px; }
+  .dd-panel h3 { font-size: 19px; }
+  .dd-top10 { font-size: 15px; }
+  .dd-top10 li { line-height: 1.25; }
+  .dd-note { display: none; }
+}

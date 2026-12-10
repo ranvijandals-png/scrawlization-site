@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doodle Drift | Scrawlization</title>
+  <meta name="description" content="Scrawlization: Doodle Drift. Draw your driver and race doodle karts across the kitchen table, the bathtub and the Moon. See the world records live.">
+  <meta name="theme-color" content="#fbf8ef">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="drift.css">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://scrawlization.com/drift.html">
+  <meta property="og:title" content="Scrawlization: Doodle Drift">
+  <meta property="og:description" content="Draw your driver. Race across the house. World records, live.">
+  <meta property="og:image" content="https://scrawlization.com/img/drift_1_race.webp">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <main class="wrap dd">
+    <nav class="dd-top"><a href="./">&larr; Scrawlization</a></nav>
+
+    <section class="dd-hero">
+      <h1><img src="img/logo.png" alt="Scrawlization" width="780" height="155"><span class="dd-sub">Doodle Drift</span></h1>
+      <p class="dd-tag">Draw your driver. Race across the house.</p>
+      <p class="dd-blurb">Doodle karts drift round the kitchen table, the bathtub, under the bed and all the way to Mars. Cups, time trials, balloon battles, a boss race, and tracks you draw yourself.</p>
+      <div class="dd-cta">
+        <span class="play" aria-disabled="true">
+          <svg width="30" height="34" viewBox="0 0 34 38" aria-hidden="true"><path d="M5 4 L30 19 L5 34 Z" fill="#3fa34d" stroke="#1d2b53" stroke-width="3.5" stroke-linejoin="round"/></svg>
+          <span><small>Coming soon to</small>Google Play</span>
+        </span>
+        <a class="dd-jump" href="#records">World records &darr;</a>
+      </div>
+    </section>
+
+    <section aria-label="Screenshots">
+      <div class="dd-shots">
+        <img src="img/drift_1_race.webp" alt="A cardboard box kart jumping a shortcut on the Kitchen Table" width="800" height="450" loading="lazy">
+        <img src="img/drift_2_modes.webp" alt="The race menu: cups, time trial, Desk Tour, weekly track, sticker hunt, elimination, balloon battle and boss race" width="800" height="450" loading="lazy">
+        <img src="img/drift_3_records.webp" alt="The world records screen in the game" width="800" height="450" loading="lazy">
+      </div>
+    </section>
+
+    <section class="dd-rec" id="records">
+      <div class="dd-rec-head">
+        <h2>World records <span class="beta">test phase</span></h2>
+        <p class="dd-status" id="status">Asking the race server&hellip;</p>
+      </div>
+
+      <div class="dd-strip">
+        <div class="dd-box" id="daily"><h3>Track of the day</h3><p class="dd-big">&hellip;</p><p class="fine">Race its ghost of the day in the game.</p></div>
+        <div class="dd-box" id="cup"><h3>Weekend cup</h3><p class="dd-big">&hellip;</p><ol class="dd-mini"></ol></div>
+      </div>
+
+      <div class="dd-board">
+        <div class="dd-tracks">
+          <label class="dd-switch"><input type="checkbox" id="back"> <span>Backwards</span></label>
+          <div class="dd-grid" id="grid"></div>
+        </div>
+        <div class="dd-panel" id="panel">
+          <h3 id="pname">Kitchen Table</h3>
+          <ol class="dd-top10" id="top10"></ol>
+          <p class="fine" id="pcount"></p>
+        </div>
+      </div>
+      <p class="fine dd-note">Times are the best two laps in Time Trial, sent by players who switch on online races. Names are checked for rude words, and players can report a name in the game.</p>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <svg class="squiggle" viewBox="0 0 220 18" aria-hidden="true"><path d="M4 10 Q 22 0 40 10 T 76 10 T 112 10 T 148 10 T 184 10 T 216 10" fill="none" stroke="#1d2b53" stroke-width="3" stroke-linecap="round"/></svg>
+    <p class="credit">a game by The Masked Maori Studios</p>
+    <nav><a href="./">Home</a><a href="privacy.html">Privacy policy</a><a href="mailto:scrawlization@gmail.com">Contact</a></nav>
+  </footer>
+  <script src="drift.js"></script>
+</body>
+</html>
