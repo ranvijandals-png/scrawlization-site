@@ -1,0 +1,49 @@
+/* scrawlization.com hub: every game and online service in the Scrawlization universe */
+.hub-hero { text-align: center; padding: 34px 0 6px; }
+.hub-hero h1 { margin: 0; line-height: 0; }
+.hub-hero h1 img { width: min(600px, 100%); height: auto; }
+.hub-hero .tagline { margin-top: 12px; }
+.hub-hero .sub { margin-bottom: 8px; }
+
+.hub-h2 { font-weight: normal; font-size: 34px; margin: 40px 0 6px; text-align: center; }
+.hub-h2 + .hub-note { text-align: center; color: var(--soft); margin: 0 0 18px; }
+
+.games { display: grid; grid-template-columns: 1fr; gap: 22px; }
+@media (min-width: 640px) { .games { grid-template-columns: 1fr 1fr; gap: 26px; } }
+@media (min-width: 900px) { .games { grid-template-columns: repeat(3, 1fr); } }
+.game {
+  display: flex; flex-direction: column;
+  background: var(--card); color: var(--ink); text-decoration: none;
+  border: 3px solid var(--ink);
+  border-radius: 22px 14px 24px 16px / 16px 24px 14px 22px;
+  box-shadow: 4px 5px 0 var(--ink);
+  overflow: hidden;
+}
+.game:nth-child(odd) { transform: rotate(-.6deg); }
+.game:nth-child(even) { transform: rotate(.6deg); }
+a.game:hover { transform: rotate(0) translateY(-3px); }
+.game .shot { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-bottom: 3px solid var(--ink); background: var(--paper); }
+.game .body { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.game .name { font-size: 15px; color: var(--soft); line-height: 1; }
+.game h3 { margin: 0; font-weight: normal; font-size: 30px; line-height: 1.05; }
+.game p { margin: 2px 0 6px; color: var(--soft); font-size: 19px; }
+.game .go { margin-top: auto; font-size: 20px; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.status { display: inline-block; align-self: flex-start; font-size: 15px; line-height: 1; padding: 4px 9px 5px; border: 2px solid var(--ink); border-radius: 12px 9px 13px 8px; }
+.status.testing { background: #c9efc4; }
+.status.soon { background: #ffe9a8; }
+.status.workshop { background: #e3dcf7; border-style: dashed; }
+.game.later .shot-blank { aspect-ratio: 16 / 9; border-bottom: 3px dashed var(--ink); display: flex; align-items: center; justify-content: center; font-size: 60px; background: repeating-linear-gradient(-45deg, var(--paper) 0 14px, #f1ead6 14px 28px); }
+
+.online { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.online .globe-banner { margin: 0; max-width: none; }
+
+.early {
+  margin: 44px auto 0; max-width: 700px; text-align: center;
+  background: var(--gold); border: 3px solid var(--ink);
+  border-radius: 26px 18px 28px 16px / 18px 28px 16px 26px;
+  box-shadow: 4px 5px 0 var(--ink); padding: 18px 20px;
+  transform: rotate(-.8deg);
+}
+.early h2 { margin: 0; font-weight: normal; font-size: 30px; }
+.early p { margin: 4px 0 12px; }
+.early .play { background: var(--card); transform: none; }

@@ -3,31 +3,66 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Scrawlization: turn your scrawls into a living world</title>
-  <meta name="description" content="Draw a creature and a house, then watch your Scrawlies build a whole civilization, from the Stone Age to the Moon. Coming soon to Google Play.">
+  <title>Scrawlization: draw it, and it comes alive</title>
+  <meta name="description" content="The Scrawlization games: draw your own Scrawlies, then watch them build a civilization, race doodle karts and more. Plus the live Globe, where every player's Scrawlies live together.">
   <meta name="theme-color" content="#fbf8ef">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="hub.css">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://scrawlization.com/">
   <meta property="og:title" content="Scrawlization">
-  <meta property="og:description" content="Turn your scrawls into a living world. Coming soon to Google Play.">
+  <meta property="og:description" content="Draw it, and it comes alive. Doodle games for phones.">
   <meta property="og:image" content="https://scrawlization.com/img/share-card.png">
   <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
   <main class="wrap">
-    <section class="hero">
-      <img class="icon" src="img/icon-512.png" alt="" width="96" height="96">
+    <section class="hub-hero">
+      <img class="icon" src="img/icon-512.png" alt="" width="96" height="96" style="width:84px;height:84px;border:4px solid var(--ink);border-radius:26px 22px 28px 20px;transform:rotate(-4deg)">
       <h1><img src="img/logo.png" alt="Scrawlization" width="780" height="155"></h1>
-      <p class="tagline">Turn your scrawls into a living world.</p>
-      <p class="sub">Draw a creature and its first house. Then sit back as your Scrawlies grow a whole civilization, from mud huts to the Moon, with wars, wonders, myths and very silly news.</p>
-      <a class="play" href="#follow" aria-disabled="true">
-        <svg width="34" height="38" viewBox="0 0 34 38" aria-hidden="true"><path d="M5 4 L30 19 L5 34 Z" fill="#3fa34d" stroke="#1d2b53" stroke-width="3.5" stroke-linejoin="round"/></svg>
-        <span><small>Coming soon to</small>Google Play</span>
+      <p class="tagline">Draw it, and it comes alive.</p>
+      <p class="sub">Phone games where everything starts as your own scribble. Draw a Scrawly once, then take it from game to game.</p>
+    </section>
+
+    <h2 class="hub-h2">Our games</h2>
+    <p class="hub-note">Android first, iPhone later.</p>
+    <section class="games">
+      <a class="game" href="scrawlization.html">
+        <img class="shot" src="img/hub_civ.webp" alt="Scrawlies in top hats building an industrial town" width="640" height="360">
+        <span class="body">
+          <span class="status testing">In testing</span>
+          <span class="name">Scrawlization:</span>
+          <h3>World</h3>
+          <p>Draw a creature and its first house, then watch them grow a whole civilization, from mud huts to Mars.</p>
+          <span class="go">Have a look &rarr;</span>
+        </span>
       </a>
-      <p class="tester-link"><a href="test.html">Want to play early? <strong>Become a tester</strong> &rarr;</a></p>
+      <a class="game" href="drift.html">
+        <img class="shot" src="img/hub_drift.webp" alt="A doodle kart drifting round a paper track" width="640" height="360">
+        <span class="body">
+          <span class="status soon">Coming soon</span>
+          <span class="name">Scrawlization:</span>
+          <h3>Doodle Drift</h3>
+          <p>Draw your driver and race doodle karts across the kitchen table, the bathtub and beyond.</p>
+          <span class="go">See the world records &rarr;</span>
+        </span>
+      </a>
+      <div class="game later">
+        <span class="shot-blank" aria-hidden="true">?</span>
+        <span class="body">
+          <span class="status workshop">Sketching</span>
+          <h3>More on the way</h3>
+          <p>More Scrawly games are being doodled right now. Follow along to see them first.</p>
+          <a class="go" href="#follow">Follow us &rarr;</a>
+        </span>
+      </div>
+    </section>
+
+    <h2 class="hub-h2">Live online</h2>
+    <p class="hub-note">Running right now. No app needed to look.</p>
+    <section class="online">
       <a class="globe-banner" href="globe.html">
         <svg class="gb-globe" viewBox="0 0 120 120" aria-hidden="true">
           <circle cx="60" cy="60" r="52" fill="#8ecdf0" stroke="#1d2b53" stroke-width="4"/>
@@ -41,53 +76,24 @@
         </svg>
         <span class="gb-text">
           <span class="gb-title">The live Globe <span class="beta">test phase</span></span>
-          <span class="gb-sub">Every player's Scrawlies on one shared world, right now.</span>
+          <span class="gb-sub">Every player's Scrawlies on one shared world. Earth, Moon and Mars.</span>
           <span class="gb-go">Spin the Globe &rarr;</span>
         </span>
       </a>
-      <a class="globe-banner dd-banner" href="drift.html">
-        <svg class="gb-globe" viewBox="0 0 108 108" aria-hidden="true"><rect x="4" y="4" width="100" height="100" rx="20" fill="#8ED1FC" stroke="#1d2b53" stroke-width="4"/><path fill="#1F2A4D" d="M38,34h10v8h-10zM60,34h10v8h-10zM38,66h10v8h-10zM60,66h10v8h-10z"/><path fill="#E4572E" stroke="#1F2A4D" stroke-width="3" d="M34,42Q34,38 40,38L74,40Q82,44 82,54Q82,64 74,68L40,70Q34,70 34,66Z"/><circle cx="48" cy="54" r="8" fill="#2456C8" stroke="#1F2A4D" stroke-width="3"/><path fill="none" stroke="#1F2A4D" stroke-width="3" stroke-linecap="round" d="M18,46L28,46M14,54L28,54M18,62L28,62"/></svg>
+      <a class="globe-banner dd-banner" href="drift.html#records">
+        <svg class="gb-globe" viewBox="0 0 108 108" aria-hidden="true"><rect x="4" y="4" width="100" height="100" rx="20" fill="#ffe9a8" stroke="#1d2b53" stroke-width="4"/><path d="M34 30h40v14a20 20 0 0 1-40 0z" fill="#ffd23f" stroke="#1d2b53" stroke-width="4" stroke-linejoin="round"/><path d="M34 34h-10a10 10 0 0 0 12 16M74 34h10a10 10 0 0 1-12 16" fill="none" stroke="#1d2b53" stroke-width="4"/><path d="M54 64v12M40 82h28" stroke="#1d2b53" stroke-width="5" stroke-linecap="round"/></svg>
         <span class="gb-text">
-          <span class="gb-title">Doodle Drift <span class="beta">coming soon</span></span>
-          <span class="gb-sub">Draw your driver. Race doodle karts across the house.</span>
-          <span class="gb-go">See the world records &rarr;</span>
+          <span class="gb-title">Drift world records</span>
+          <span class="gb-sub">The fastest Doodle Drift laps, track of the day and the weekend cup.</span>
+          <span class="gb-go">See who's fastest &rarr;</span>
         </span>
       </a>
     </section>
 
-    <section aria-label="Screenshots">
-      <div class="shots">
-        <img src="img/1_draw.webp" alt="Drawing your own creature" width="540" height="960" loading="lazy">
-        <img src="img/2_ancient.webp" alt="Scrawlies building an ancient town" width="540" height="960" loading="lazy">
-        <img src="img/3_industrial.webp" alt="An industrial era city full of Scrawlies" width="540" height="960" loading="lazy">
-        <img src="img/4_map.webp" alt="The living world map with rival civilizations" width="540" height="960" loading="lazy">
-        <img src="img/5_book.webp" alt="The illustrated history book of your civilization" width="540" height="960" loading="lazy">
-        <img src="img/6_moon.webp" alt="Scrawlies reaching the Moon" width="540" height="960" loading="lazy">
-      </div>
-      <p class="swipe">swipe for more &rarr;</p>
-    </section>
-
-    <section class="cards">
-      <div class="card">
-        <h3><span class="dot" style="background:#e4572e"></span>You draw it</h3>
-        <p>Your creature, your house, your flag. Every Scrawly in the world is drawn by you.</p>
-      </div>
-      <div class="card">
-        <h3><span class="dot" style="background:#3fa34d"></span>It comes alive</h3>
-        <p>Your civilization farms, trades, argues, invents things and goes to war, all on its own.</p>
-      </div>
-      <div class="card">
-        <h3><span class="dot" style="background:#3a7bd5"></span>You nudge, not rule</h3>
-        <p>Give your Scrawlies a little push now and then, and see what history they make with it.</p>
-      </div>
-      <div class="card">
-        <h3><span class="dot" style="background:#ffd23f"></span>Share with friends</h3>
-        <p>Turn your civ into a code and your friends' Scrawlies can move in next door.</p>
-      </div>
-      <a class="card link" href="globe.html">
-        <h3><span class="dot" style="background:#9b5de5"></span>The live Globe</h3>
-        <p>One shared world where every player's Scrawlies live, build giant statues together and squabble. It's in its test phase, so expect a few bumps. Spin it now.</p>
-      </a>
+    <section class="early">
+      <h2>Want to play early?</h2>
+      <p>Join our testers and try Scrawlization on Android before anyone else. It's free.</p>
+      <a class="play small" href="test.html">Become a tester</a>
     </section>
 
     <section class="follow" id="follow">
@@ -109,7 +115,7 @@
   <footer class="wrap">
     <svg class="squiggle" viewBox="0 0 220 18" aria-hidden="true"><path d="M4 10 Q 22 0 40 10 T 76 10 T 112 10 T 148 10 T 184 10 T 216 10" fill="none" stroke="#1d2b53" stroke-width="3" stroke-linecap="round"/></svg>
     <p class="credit">A game by The Masked Maori</p>
-    <nav><a href="drift.html">Doodle Drift</a><a href="test.html">Become a tester</a><a href="privacy.html">Privacy policy</a><a href="mailto:scrawlization@gmail.com">Contact</a></nav>
+    <nav><a href="scrawlization.html">Scrawlization: World</a><a href="drift.html">Doodle Drift</a><a href="globe.html">The Globe</a><a href="test.html">Become a tester</a><a href="privacy.html">Privacy policy</a><a href="mailto:scrawlization@gmail.com">Contact</a></nav>
   </footer>
 </body>
 </html>

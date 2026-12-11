@@ -193,3 +193,5 @@ footer nav a { margin: 0 10px; color: var(--soft); }
 .gb-go { display: inline-block; font-size: 20px; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 @media (max-width: 420px) { .gb-globe { width: 74px; height: 74px; } .gb-title { font-size: 24px; } }
 .dd-banner { transform: rotate(-.8deg); margin-top: 16px; }
+.dd-top { padding: 12px 0 0; font-size: 19px; }
+.dd-top a { color: var(--soft); text-decoration: none; }
