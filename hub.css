@@ -10,6 +10,7 @@
 
 .games { display: grid; grid-template-columns: 1fr; gap: 22px; }
 @media (min-width: 640px) { .games { grid-template-columns: 1fr 1fr; gap: 26px; } }
+@media (min-width: 900px) { .games { grid-template-columns: repeat(3, 1fr); } }
 .game {
   display: flex; flex-direction: column;
   background: var(--card); color: var(--ink); text-decoration: none;
