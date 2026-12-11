@@ -10,7 +10,7 @@
   var TRACKS = [["table", "Kitchen Table"], ["tub", "Bubble Bathtub"], ["hall", "Long Hallway"], ["desk", "Homework Desk"],
     ["fridge", "Fridge Shelves"], ["bed", "Under the Bed"], ["sand", "Garden Sandpit"], ["toy", "Toy Box"],
     ["anc", "Ancient Village"], ["med", "Medieval Crossroads"], ["ind", "Kingdom Cobbles"], ["mod", "Smokestack City"],
-    ["fut", "Future Highway"], ["lun", "Lunar Federation"], ["moon", "Moon Colony"], ["mars", "Mars Republic"],
+    ["fut", "Future Highway"], ["lun", "Lunar Federation"], ["mars", "Mars Republic"],
     ["ship", "The Mothership"], ["board", "Blackboard"]];
   var NAMES = {};
   TRACKS.forEach(function (t) { NAMES[t[0]] = t[1]; });
