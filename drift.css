@@ -1,21 +1,5 @@
 /* Doodle Drift page */
-.dd-top { padding: 12px 0 0; font-size: 19px; }
-.dd-top a { color: var(--soft); text-decoration: none; }
 
-.dd-hero { text-align: center; padding: 6px 0 4px; }
-.dd-hero h1 { margin: 0; line-height: 1; font-weight: normal; }
-.dd-hero h1 img { display: block; width: min(480px, 92%); height: auto; margin: 0 auto; }
-/* the game's subtitle: plain navy handwriting with a hand-drawn underline (not rainbow) */
-.dd-sub {
-  display: inline-block; position: relative;
-  font-size: clamp(38px, 9vw, 58px); color: var(--ink);
-  padding: 0 14px 6px; margin-top: 2px;
-}
-.dd-sub::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
-  background: var(--ink); border-radius: 3px; transform: rotate(-.6deg);
-}
-.dd-tag { font-size: clamp(22px, 5vw, 28px); color: var(--soft); margin: 8px 0 2px; }
 .dd-blurb { color: var(--soft); max-width: 34em; margin: 0 auto 14px; font-size: 19px; }
 .dd-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 22px; }
 .dd-cta .play { font-size: 22px; padding: 8px 22px 8px 14px; }
