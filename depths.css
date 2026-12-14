@@ -1,0 +1,24 @@
+/* Doodle Depths page. The shared game-page pieces (hero, screenshots, boxes, top 10 list) come
+   from style.css and drift.css; only what is different here lives in this file. */
+
+.dp-board { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; margin-top: 10px; }
+.dp-side { display: grid; gap: 12px; }
+.dp-top10 li { align-items: baseline; }
+.dp-top10 .dp-who { color: var(--soft); font-size: .8em; white-space: nowrap; }
+.dp-top10 .dd-tm { white-space: nowrap; }
+.dp-bar { height: 16px; margin: 6px 0 2px; border: 3px solid var(--ink); border-radius: 10px 8px 11px 7px; background: var(--paper); overflow: hidden; }
+.dp-bar span { display: block; height: 100%; width: 0; background: var(--red); }
+
+@media (max-width: 640px) {
+  .dp-board { grid-template-columns: minmax(0, 1fr); }
+  .dp-top10 .dp-who { display: none; }
+}
+
+/* phones held sideways: the ladder and its boxes fill one screen */
+@media (orientation: landscape) and (max-height: 500px) {
+  .dp-board { gap: 10px; margin-top: 6px; }
+  .dp-side { gap: 6px; }
+  .dp-side .dd-box .fine { display: none; }
+  .dp-side .dd-mini li { display: flex; }
+  .dp-bar { height: 10px; border-width: 2px; margin: 0 0 0 8px; display: inline-block; width: 40%; vertical-align: middle; }
+}
