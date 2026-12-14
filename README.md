@@ -7,3 +7,5 @@ The Scrawlization website, served by GitHub Pages.
 - CNAME: the custom domain
 - drift.html, drift.css, drift.js: Doodle Drift page; reads world records from https://drift.scrawlization.com/api/public (race server in the Scrawlization-Drift repo). Test locally with ?server=http://127.0.0.1:PORT on localhost.
 - depths.html, depths.css, depths.js: Doodle Depths page; reads this week's Ink Spill ladder from https://depths.scrawlization.com/api/public (server in the Scrawlization-Depths repo). Uses drift.css for the shared game-page pieces. Test locally with ?server=http://127.0.0.1:PORT on localhost.
+- flick.html, flick.js: Flick Fight page (not linked from the home page yet); reads this week's ladder (team names and points) from POST https://flick.scrawlization.com/api/ladder (server in the Scrawlization repo, flick-server/). Uses drift.css and depths.css for the shared pieces. Test locally with ?server=http://127.0.0.1:PORT on localhost.
+- flick-privacy.html: Flick Fight's own privacy policy (link this in Flick Fight's Play Console listing).
