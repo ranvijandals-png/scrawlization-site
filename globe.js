@@ -503,6 +503,16 @@
       strokes.forEach(function (s, si) {
         var c = pass[0], ww = pass[1], p = pi ? penOf(ps, si) : null;
         if (p) { c = p.col; ww = w * PEN_WIDE[p.pen]; }
+        if (p && p.pen === 6 && s.length > 1) {
+          // rainbow: the colour runs along the line
+          var run = 0;
+          for (var i = 1; i < s.length; i++) {
+            var a0 = [x + s[i - 1][0] * k, y + s[i - 1][1] * k], b0 = [x + s[i][0] * k, y + s[i][1] * k];
+            run += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]);
+            line([a0, b0], "hsl(" + Math.round(run * 300 % 360) + ",80%,52%)", ww);
+          }
+          return;
+        }
         if (s.length === 1) { circle(x + s[0][0] * k, y + s[0][1] * k, ww / 2, c); return; }
         line(s.map(function (q) { return [x + q[0] * k, y + q[1] * k]; }), c, ww);
       });
