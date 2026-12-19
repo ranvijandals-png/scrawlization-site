@@ -390,8 +390,10 @@
 
   function askFaces(ids) {
     ids.forEach(function (id) { asked.add(id); });
-    api("/api/faces?ids=" + ids.join(",")).then(function (d) {
-      Object.keys(d).forEach(function (k) { if (d[k] && d[k].length) faces.set(+k, squeeze(d[k])); });
+    api("/api/faces?ps=1&ids=" + ids.join(",")).then(function (d) {
+      var ps = d.ps || {};
+      Object.keys(ps).forEach(function (k) { if (Array.isArray(ps[k])) facePs.set(+k, ps[k]); });
+      Object.keys(d).forEach(function (k) { if (k !== "ps" && d[k] && d[k].length) faces.set(+k, squeeze(d[k])); });
     }).catch(function () { ids.forEach(function (id) { asked.delete(id); }); });
   }
 
@@ -486,12 +488,23 @@
     ctx.fillStyle = col || INK;
     ctx.fillText(text, x - tw / 2, y);
   }
-  function drawFace(strokes, x, y, k, col, under) {
+  // Pencil Case colours: one number per line, pen * 16 + colour (0 = plain ink), like the games
+  var PEN_COLS = ["#2456c8", "#d23a5b", "#2b9a5a", "#f77f00", "#7b2cbf", "#1b1f2a", "#e91e63", "#0a9fb0", "#f2b705", "#8a5a2b", "#ff8fb1", "#6cc5f0"];
+  var PEN_WIDE = [1, 1.6, 1.3, 1.35, 1.5, 2, 1.4, 0.6, 2.2];
+  var facePs = new Map();
+  function penOf(ps, i) {
+    var v = ps && ps[i];
+    if (typeof v !== "number" || !(v > 0)) return null;
+    return { pen: Math.min(8, Math.floor(v / 16)), col: PEN_COLS[Math.min(11, v % 16)] };
+  }
+  function drawFace(strokes, x, y, k, col, under, ps) {
     var w = Math.max(1.5, Math.min(7, k * 0.05));
-    [[under || CARD, w + 4], [col || INK, w]].forEach(function (pass) {
-      strokes.forEach(function (s) {
-        if (s.length === 1) { circle(x + s[0][0] * k, y + s[0][1] * k, pass[1] / 2, pass[0]); return; }
-        line(s.map(function (p) { return [x + p[0] * k, y + p[1] * k]; }), pass[0], pass[1]);
+    [[under || CARD, w + 4], [col || INK, w]].forEach(function (pass, pi) {
+      strokes.forEach(function (s, si) {
+        var c = pass[0], ww = pass[1], p = pi ? penOf(ps, si) : null;
+        if (p) { c = p.col; ww = w * PEN_WIDE[p.pen]; }
+        if (s.length === 1) { circle(x + s[0][0] * k, y + s[0][1] * k, ww / 2, c); return; }
+        line(s.map(function (q) { return [x + q[0] * k, y + q[1] * k]; }), c, ww);
       });
     });
   }
@@ -833,7 +846,7 @@
       var hop = Math.max(0, Math.sin(T * 3 + c.id * 1.3)) * k * 0.25;
       shown.push([c, [q[0], q[1] - k * 0.4]]);
       if (c.id === focus) { circle(q[0], q[1] - k * 0.42, k * 0.62, null, INK, 7); circle(q[0], q[1] - k * 0.42, k * 0.62, null, GOLD, 4); }
-      if (faces.has(c.id)) drawFace(faces.get(c.id), q[0] - k * 0.5, q[1] - k * 0.85 - hop, k * 0.85);
+      if (faces.has(c.id)) drawFace(faces.get(c.id), q[0] - k * 0.5, q[1] - k * 0.85 - hop, k * 0.85, null, null, facePs.get(c.id));
       else circle(q[0], q[1] - hop - k * 0.2, k * 0.18, c.col !== "fffdf5" ? "#" + c.col : CARD, INK, 2);
       label(c.r, q[0], q[1] + 20, 20, INK, used);
     });
@@ -1224,17 +1237,38 @@
     parent.appendChild(b);
   }
 
-  function drawing(strokes) {
+  function drawing(strokes, ps) {
     var c = el("canvas");
     c.width = 220; c.height = 220;
     var x = c.getContext("2d"), f = squeeze(strokes || []);
-    x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = INK; x.lineWidth = 7;
-    f.forEach(function (s) {
+    x.lineCap = "round"; x.lineJoin = "round";
+    f.forEach(function (s, si) {
+      var pts = s.map(function (p) { return [20 + p[0] * 180, 20 + p[1] * 180]; });
+      if (pts.length === 1) pts.push([pts[0][0] + 0.1, pts[0][1]]);
+      var p = penOf(ps, si);
+      x.globalAlpha = p && (p.pen === 4 || p.pen === 5) ? 0.6 : 1;
+      x.lineWidth = 7 * (p ? PEN_WIDE[p.pen] : 1);
+      if (p && p.pen === 6) {
+        // rainbow: the colour runs along the line
+        var run = 0;
+        for (var i = 1; i < pts.length; i++) {
+          x.beginPath(); x.moveTo(pts[i - 1][0], pts[i - 1][1]); x.lineTo(pts[i][0], pts[i][1]);
+          run += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+          x.strokeStyle = "hsl(" + Math.round(run * 3 % 360) + ",80%,52%)";
+          x.stroke();
+        }
+        return;
+      }
+      x.strokeStyle = p ? p.col : INK;
       x.beginPath();
-      s.forEach(function (p, i) { var px = 20 + p[0] * 180, py = 20 + p[1] * 180; if (i) x.lineTo(px, py); else x.moveTo(px, py); });
-      if (s.length === 1) x.lineTo(20 + s[0][0] * 180 + 0.1, 20 + s[0][1] * 180);
+      pts.forEach(function (q, i) { if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); });
+      var L = pts.length;
+      if (p && p.pen === 8 && L > 3 && Math.hypot(pts[0][0] - pts[L - 1][0], pts[0][1] - pts[L - 1][1]) < 30) {
+        x.fillStyle = p.col; x.fill();
+      }
       x.stroke();
     });
+    x.globalAlpha = 1;
     return c;
   }
 
@@ -1244,7 +1278,7 @@
       api("/api/civ/" + id).then(function (c) {
         cardEl.textContent = "";
         var head = el("div", "head");
-        if (c.d && c.d.length) head.appendChild(drawing(c.d));
+        if (c.d && c.d.length) head.appendChild(drawing(c.d, c.ps));
         var hv = el("div");
         var h = el("h3", null, "The " + c.n);
         h.id = "card-title";
