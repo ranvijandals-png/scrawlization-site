@@ -127,6 +127,7 @@ a { color: var(--ink); }
 /* ---------- footer ---------- */
 footer { text-align: center; padding: 34px 0 40px; }
 footer .credit { font-size: 22px; margin: 0 0 6px; }
+footer .credit a { text-decoration-thickness: 1px; text-underline-offset: 4px; }
 footer nav a { margin: 0 10px; color: var(--soft); }
 .squiggle { display: block; margin: 0 auto 18px; width: 220px; height: 18px; }
 
