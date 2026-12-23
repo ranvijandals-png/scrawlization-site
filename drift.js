@@ -9,9 +9,11 @@
   }
   var TRACKS = [["table", "Kitchen Table"], ["tub", "Bubble Bathtub"], ["hall", "Long Hallway"], ["desk", "Homework Desk"],
     ["fridge", "Fridge Shelves"], ["bed", "Under the Bed"], ["sand", "Garden Sandpit"], ["toy", "Toy Box"],
-    ["anc", "Ancient Village"], ["med", "Medieval Crossroads"], ["ind", "Kingdom Cobbles"], ["mod", "Smokestack City"],
-    ["fut", "Future Highway"], ["lun", "Lunar Federation"], ["mars", "Mars Republic"],
-    ["ship", "The Mothership"], ["board", "Blackboard"]];
+    ["prim", "Caveman Camp"], ["anc", "Ancient Village"], ["med", "Medieval Crossroads"], ["ind", "Smokestack City"], ["mod", "Skyscraper City"],
+    ["fut", "Future Highway"], ["lun", "Lunar Federation"], ["belt", "Asteroid Belt"], ["mars", "Mars Republic"],
+    ["ship", "The Mothership"], ["board", "Blackboard"], ["shelf", "Bookshelf"]];
+  // Secret or later-update tracks: listed once somebody has a time on them.
+  var LATER = { belt: 1, shelf: 1 };
   var NAMES = {};
   TRACKS.forEach(function (t) { NAMES[t[0]] = t[1]; });
 
@@ -49,6 +51,7 @@
     var g = $("grid");
     g.textContent = "";
     TRACKS.forEach(function (t) {
+      if (LATER[t[0]] && !(data && (data.records[t[0]] || data.records[t[0] + "_r"]))) return;
       var id = t[0] + (back ? "_r" : "");
       var b = el("button", "dd-t" + (t[0] === pick ? " on" : ""));
       b.type = "button";
@@ -93,6 +96,7 @@
   function drawTop() {
     $("daily").querySelector(".dd-big").textContent = trackName(data.daily);
     var c = data.cup, box = $("cup"), now = Date.now() / 1000;
+    $("cupname").textContent = c.name || "Weekend cup";
     box.querySelector(".dd-big").textContent = c.tracks.map(trackName).join(", ");
     var ol = box.querySelector(".dd-mini");
     ol.textContent = "";

@@ -16,7 +16,7 @@
 }
 .dd-shots img:nth-child(odd) { transform: rotate(-1deg); }
 .dd-shots img:nth-child(even) { transform: rotate(1deg); }
-@media (min-width: 980px) { .dd-shots { justify-content: center; } }
+@media (min-width: 1000px) { .dd-shots { justify-content: center; flex-wrap: wrap; } }
 
 /* ---------- records ---------- */
 .dd-rec { margin: 8px 0 10px; scroll-margin-top: 8px; }
