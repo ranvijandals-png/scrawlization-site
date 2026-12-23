@@ -68,6 +68,8 @@
     "precision highp float; precision highp int;",
     "uniform sampler2D ids; uniform sampler2D pal;",
     "uniform vec2 size; uniform vec2 centre; uniform float radius; uniform float lon0; uniform float lat0; uniform int mine;",
+    // seasons: x, y = how near the equator the snow reaches in the north and south (radians, 9 = none); z, w = autumn 0-1
+    "uniform vec4 season;",
     "out vec4 o;",
     "const vec3 ink = vec3(0.114, 0.169, 0.325);",
     "int cellAt(ivec2 p, ivec2 sz){ p.x = (p.x % sz.x + sz.x) % sz.x; p.y = clamp(p.y, 0, sz.y - 1);",
@@ -87,6 +89,14 @@
     "  ivec2 p = ivec2(floor(uv * vec2(sz)));",
     "  int v = cellAt(p, sz); ivec2 ps = textureSize(pal, 0);",
     "  vec4 col = texelFetch(pal, ivec2(v % ps.x, v / ps.x), 0);",
+    "  if (season.x < 5.) {",
+    "    float al = abs(lat), wob = (.035 * sin(lon * 7. + 1.3) + .02 * sin(lon * 17. + .4)) * min(1., (1.5708 - al) * 4.);",
+    "    float sl = lat >= 0. ? season.x : season.y, au = lat >= 0. ? season.z : season.w;",
+    "    float snow = smoothstep(sl - .012, sl + .012, al + wob);",
+    "    if (v == 0) col.rgb = mix(col.rgb, vec3(.93, .96, 1.), .75 * smoothstep(sl + .2, sl + .22, al + wob));",
+    "    else {",
+    "      if (v <= 2) col.rgb = mix(col.rgb, vec3(.86, .58, .3), .32 * au * smoothstep(.3, .5, al) * (1. - snow));",
+    "      col.rgb = mix(col.rgb, vec3(.97, .98, 1.), snow * (v >= 3 ? .45 : .82)); } }",
     "  float cellPx = radius * z * 6.2832 / float(sz.x);",
     "  int ce = cellAt(p + ivec2(1, 0), sz), cw = cellAt(p + ivec2(-1, 0), sz), cn = cellAt(p + ivec2(0, -1), sz), cs = cellAt(p + ivec2(0, 1), sz);",
     "  bool edge = ce != v || cw != v || cn != v || cs != v;",
@@ -124,7 +134,7 @@
     var loc = gl.getAttribLocation(prog, "p");
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    ["ids", "pal", "size", "centre", "radius", "lon0", "lat0", "mine"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    ["ids", "pal", "size", "centre", "radius", "lon0", "lat0", "mine", "season"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
     gl.uniform1i(U.ids, 0);
     gl.uniform1i(U.pal, 1);
     gl.uniform1i(U.mine, -1);
@@ -271,13 +281,16 @@
     (m.ruins || []).forEach(function (r) { ra.set(r[0], r); });
     // bulldozer crews clearing old ruins: [cell, next cell, firm]
     var dz = (Array.isArray(m.dozers) ? m.dozers : []).filter(function (d) { return Array.isArray(d) && d.length >= 2; });
-    return { w: m.w, h: m.h, cells: cl, civs: list, ruinAt: ra, dozers: dz };
+    // clouds and storms: [kind, lat, lon, heading, radians a year, size in radians, how solid 0-1]
+    var wx = (Array.isArray(m.weather) ? m.weather : []).filter(function (w) { return Array.isArray(w) && w.length >= 7; }).slice(0, 20);
+    return { w: m.w, h: m.h, cells: cl, civs: list, ruinAt: ra, dozers: dz, weather: wx };
   }
 
   function take(d) {
     var earth = d && readWorld("earth", d, d.eras);
     if (!earth) return;
     g = d;
+    tookAt = performance.now();
     worlds = { earth: earth };
     WORLDS.forEach(function (k) {
       var w = k !== "earth" && readWorld(k, (d.space || {})[k], d.eras);
@@ -297,7 +310,7 @@
     statsEl.textContent = "Year " + fmt(d.year) + " · " + fmt(total) + " civilization" + (total === 1 ? "" : "s") +
       " · a new year every " + (function (t) {
         return t < 60 ? Math.round(t) + " seconds" : t < 90 ? "minute" : Math.round(t / 60) + " minutes";
-      })(d.tick || 180);
+      })(d.tick || 180) + (d.season && d.season.n ? " · " + d.season.n + " up north, " + d.season.s + " down south" : "");
     routes.clear();
     useWorld(worlds[view] ? view : "earth");
     takeLaunches(d.launches);
@@ -775,6 +788,7 @@
       gl.uniform1f(U.lat0, lat0);
       var fc = focus != null ? civById.get(focus) : null;
       gl.uniform1i(U.mine, fc && fc.wd === view ? fc.ix + 3 : -1); // tapped civ's land in gold
+      gl.uniform4fv(U.season, seasonLook());
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     drawOver();
@@ -844,6 +858,7 @@
     }
     var used = [];
     drawProjects(used);
+    drawWeather();
     var caps = [];
     picked.forEach(function (c) {
       var q = projCell(c.home);
@@ -1044,6 +1059,98 @@
     ctx.beginPath(); ctx.moveTo(k * 0.3, k * -0.15); ctx.lineTo(k * 0.62, k * -0.02); ctx.stroke(); // arm
     poly([[0.58, -0.56], [0.8, -0.5], [0.88, 0.25], [0.6, 0.25]], STEEL); // blade
     ctx.restore();
+  }
+
+  // ------------------------------------------------------------ seasons and weather
+
+  var tookAt = 0; // when this globe year arrived, so the clouds keep drifting until the next one
+  // Earth's season by the real calendar, for the globe shader: snow lines (radians) and autumn
+  function seasonLook() {
+    var s = g && g.season, r = Math.PI / 180;
+    if (view !== "earth" || !s || !Array.isArray(s.snow) || s.snow.length < 2) return [9, 9, 0, 0];
+    var au = Array.isArray(s.autumn) ? s.autumn : [0, 0];
+    return [+s.snow[0] * r || 9, +s.snow[1] * r || 9, +au[0] || 0, +au[1] || 0];
+  }
+  // where a cloud is now: it sets off along its heading at the start of each globe year
+  function weatherAt(w) {
+    var k = Math.max(0, Math.min(1.1, (performance.now() - tookAt) / 1000 / ((g && g.tick) || 180)));
+    var p1 = w[1] * Math.PI / 180, l1 = w[2] * Math.PI / 180, th = w[3] * Math.PI / 180, d = (+w[4] || 0) * k;
+    var p2 = Math.asin(Math.max(-1, Math.min(1, Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(th))));
+    var l2 = l1 + Math.atan2(Math.sin(th) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+    return vec(p2 * 180 / Math.PI, l2 * 180 / Math.PI);
+  }
+  // all the weather is drawn on its own layer first, then laid over the globe, fading as you zoom in
+  var wc = document.createElement("canvas"), wctx = wc.getContext("2d");
+  var CLOUD = "#fbfcff", STORMY = "#b4bccd", RAIN = "rgba(58, 123, 213, .8)", GRIT = "120, 70, 35";
+  var PUFFS = [[-0.55, 0.12, 0.42], [-0.15, -0.18, 0.55], [0.35, -0.05, 0.48], [0.72, 0.18, 0.34], [0.1, 0.22, 0.45]];
+  function drawWeather() {
+    var list = (worlds[view] || {}).weather || [];
+    var fade = Math.max(0, Math.min(1, (3.2 - zoom) / 1.2)); // gone up close, so the towns underneath show
+    if (!list.length || fade <= 0) return;
+    if (wc.width !== oc.width || wc.height !== oc.height) { wc.width = oc.width; wc.height = oc.height; }
+    wctx.setTransform(1, 0, 0, 1, 0, 0);
+    wctx.clearRect(0, 0, wc.width, wc.height);
+    wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    wctx.lineCap = "round";
+    wctx.lineJoin = "round";
+    var main = ctx, R = radius(), n = 0;
+    ctx = wctx; // the drawing helpers draw on ctx
+    try {
+      list.forEach(function (w, i) {
+        var q = projV(weatherAt(w), 1.04);
+        var s = Math.max(9, w[5] * R * 1.25) * (0.45 + 0.55 * Math.max(0, Math.min(1, +w[6] || 1))); // they grow in and shrink away
+        s *= 0.35 + 0.65 * Math.sqrt(Math.max(0, q[2])); // and look smaller round the edge of the globe
+        if (q[2] < 0.35 || q[0] < -s * 2 || q[1] < -s * 2 || q[0] > W + s * 2 || q[1] > H + s * 2) return;
+        n++;
+        if (w[0] === "dust") dustStorm(q[0], q[1], s, i);
+        else cloud(String(w[0]), q[0], q[1], s, i);
+      });
+    } finally {
+      ctx = main;
+    }
+    if (!n) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = fade * 0.92;
+    ctx.drawImage(wc, 0, 0);
+    ctx.restore();
+  }
+  function cloud(kind, x, y, s, seed) {
+    y += Math.sin(T * 0.8 + seed) * s * 0.04;
+    if (kind !== "cloud") { // rain or snow falling from underneath
+      var snow = kind === "snow", m = snow ? 7 : 9;
+      for (var j = 0; j < m; j++) {
+        var f = (T * (snow ? 0.35 : 1.3) + j / m + seed * 0.13) % 1;
+        var px = x + (j / (m - 1) - 0.5) * s * 1.3 + (snow ? Math.sin(T * 2 + j) * s * 0.06 : -f * s * 0.15), py = y + s * 0.3 + f * s * 0.9;
+        ctx.globalAlpha = 1 - f * 0.8;
+        if (snow) circle(px, py, Math.max(1.5, s * 0.06), CARD, INK, 1);
+        else line([[px, py], [px - s * 0.06, py + s * 0.2]], RAIN, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+    // ink round every puff first, then fill them all, so only the outside edge of the cloud is drawn
+    PUFFS.forEach(function (p) { circle(x + p[0] * s, y + p[1] * s, p[2] * s, null, INK, 4); });
+    PUFFS.forEach(function (p) { circle(x + p[0] * s, y + p[1] * s, p[2] * s, kind === "storm" ? STORMY : CLOUD); });
+    if (kind === "storm" && (T * 0.45 + seed * 0.37) % 1 < 0.1) { // a flash of lightning now and then
+      var z = [[x + s * 0.05, y + s * 0.3], [x - s * 0.15, y + s * 0.65], [x + s * 0.1, y + s * 0.65], [x - s * 0.1, y + s * 1.05]];
+      line(z, INK, 6);
+      line(z, GOLD, 3);
+    }
+  }
+  function dustStorm(x, y, s, seed) {
+    circle(x, y, s, "rgba(" + GRIT + ", .22)");
+    for (var j = 0; j < 3; j++) { // swirling arms
+      var pts = [], a0 = T * 0.9 + seed + j * 2.094;
+      for (var k = 0; k <= 16; k++) {
+        var t = k / 16, ang = a0 + t * 4.2, rr = s * (0.15 + 0.8 * t);
+        pts.push([x + Math.cos(ang) * rr, y + Math.sin(ang) * rr * 0.6]);
+      }
+      line(pts, "rgba(" + GRIT + ", .6)", 2.5);
+    }
+    for (j = 0; j < 6; j++) { // flying grit
+      var f = (T * 0.6 + j / 6 + seed * 0.21) % 1, an = seed + j * 1.05 + T * 0.9;
+      circle(x + Math.cos(an) * s * f, y + Math.sin(an) * s * f * 0.6, 1.6, "rgba(" + GRIT + ", " + (0.8 * (1 - f)).toFixed(2) + ")");
+    }
   }
 
   // made-up craters for the Moon and dark dusty patches for Mars: [lat, lon, size in degrees]
