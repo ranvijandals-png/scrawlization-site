@@ -10,16 +10,16 @@
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="drift.css?v=4">
+  <link rel="stylesheet" href="drift.css?v=5">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Scrawlization">
   <meta property="og:url" content="https://scrawlization.com/drift.html">
   <meta property="og:title" content="Scrawlization: Doodle Drift | Draw-your-own kart racing game">
   <meta property="og:description" content="A doodle kart racing game for Android. Draw your driver, draw your own tracks and race round the kitchen table, the bathtub and Mars. See live world records.">
   <meta property="og:image" content="https://scrawlization.com/img/drift_1_race.webp">
-  <meta property="og:image:width" content="800">
-  <meta property="og:image:height" content="450">
-  <meta property="og:image:alt" content="A cardboard box kart jumping a shortcut on the Kitchen Table track">
+  <meta property="og:image:width" content="960">
+  <meta property="og:image:height" content="540">
+  <meta property="og:image:alt" content="Doodle karts racing on the Kitchen Table track">
   <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
@@ -58,8 +58,11 @@
    },
    "screenshot": [
     "https://scrawlization.com/img/drift_1_race.webp",
-    "https://scrawlization.com/img/drift_2_modes.webp",
-    "https://scrawlization.com/img/drift_3_hub.webp"
+    "https://scrawlization.com/img/drift_2_rain.webp",
+    "https://scrawlization.com/img/drift_3_mars.webp",
+    "https://scrawlization.com/img/drift_4_garage.webp",
+    "https://scrawlization.com/img/drift_5_maker.webp",
+    "https://scrawlization.com/img/drift_6_modes.webp"
    ]
   },
   {
@@ -96,21 +99,45 @@
     <section class="dd-hero">
       <h1><img src="img/logo.png" alt="Scrawlization" width="780" height="155"><span class="dd-sub">Doodle Drift</span></h1>
       <p class="dd-tag">Draw your driver. Race across the house.</p>
-      <p class="dd-blurb">Doodle karts drift round the kitchen table, the bathtub, under the bed and all the way to Mars. Cups, time trials, balloon battles, a few secrets, and tracks you draw yourself.</p>
+      <p class="dd-blurb">Doodle karts drift round the kitchen table, the bathtub, under the bed and all the way to Mars. Cups, boss races, time trials, balloon battles, a few secrets, and tracks you draw yourself.</p>
       <div class="dd-cta">
-        <span class="play" aria-disabled="true">
+        <a class="play" href="test.html">
           <svg width="30" height="34" viewBox="0 0 34 38" aria-hidden="true"><path d="M5 4 L30 19 L5 34 Z" fill="#3fa34d" stroke="#1d2b53" stroke-width="3.5" stroke-linejoin="round"/></svg>
-          <span><small>Coming soon to</small>Google Play</span>
-        </span>
+          <span><small>Open to testers now</small>Play it early</span>
+        </a>
         <a class="dd-jump" href="#records">World records &darr;</a>
       </div>
+      <p class="fine">Free to test on Android. Coming to everyone on Google Play later.</p>
     </section>
 
     <section aria-label="Screenshots">
       <div class="dd-shots">
-        <img src="img/drift_1_race.webp" alt="A cardboard box kart jumping a shortcut on the Kitchen Table" width="800" height="450" loading="lazy">
-        <img src="img/drift_2_modes.webp" alt="The race menu: cups, time trial, Desk Tour, weekly track, sticker hunt, elimination, balloon battle and a secret mode" width="800" height="450" loading="lazy">
-        <img src="img/drift_3_hub.webp" alt="The track hub, where players share tracks they drew" width="800" height="450" loading="lazy">
+        <img src="img/drift_1_race.webp" alt="Doodle karts racing for second place on the Kitchen Table" width="960" height="540" loading="lazy">
+        <img src="img/drift_2_rain.webp" alt="Drifting round a garden track in the rain" width="960" height="540" loading="lazy">
+        <img src="img/drift_3_mars.webp" alt="The final lap on Mars" width="960" height="540" loading="lazy">
+        <img src="img/drift_4_garage.webp" alt="The garage, with karts like the Cardboard Box, Rocket Pen and Rubber Duck" width="960" height="540" loading="lazy">
+        <img src="img/drift_5_maker.webp" alt="Drawing your own track with a finger and picking a room for it" width="960" height="540" loading="lazy">
+        <img src="img/drift_6_modes.webp" alt="The race menu: quick race, cups, time trial, Desk Tour, weekly track, sticker hunt, elimination, balloon battle and a secret mode" width="960" height="540" loading="lazy">
+      </div>
+      <p class="swipe">swipe for more &rarr;</p>
+    </section>
+
+    <section class="cards">
+      <div class="card">
+        <h3><span class="dot" style="background:#e4572e"></span>Draw your driver</h3>
+        <p>A face, a monster, a potato with legs. Whatever you scribble gets behind the wheel.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot" style="background:#3fa34d"></span>18 tracks, both ways</h3>
+        <p>Race around the house, through the ages from the Caveman Camp to the Future Highway, and out into space.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot" style="background:#3a7bd5"></span>Draw your own tracks</h3>
+        <p>Draw one loop with your finger, pick a room, and race it. Share it with a friend as a code.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot" style="background:#ffd23f"></span>Silly items</h3>
+        <p>Chasing erasers, paper planes, sticky tape and crayon shields. Hold a drift for a bigger boost.</p>
       </div>
     </section>
 
@@ -122,7 +149,7 @@
 
       <div class="dd-strip">
         <div class="dd-box" id="daily"><h3>Track of the day</h3><p class="dd-big">&hellip;</p><p class="fine">Race its ghost of the day in the game.</p></div>
-        <div class="dd-box" id="cup"><h3>Weekend cup</h3><p class="dd-big">&hellip;</p><ol class="dd-mini"></ol></div>
+        <div class="dd-box" id="cup"><h3 id="cupname">Weekend cup</h3><p class="dd-big">&hellip;</p><ol class="dd-mini"></ol></div>
       </div>
 
       <div class="dd-board">
@@ -145,6 +172,6 @@
     <p class="credit">A game by <a href="https://maskedmaoristudios.com/">Masked Maori Studios</a></p>
     <nav><a href="./">Home</a><a href="drift-privacy.html">Privacy policy</a><a href="mailto:scrawlization@gmail.com">Contact</a></nav>
   </footer>
-  <script src="drift.js?v=4"></script>
+  <script src="drift.js?v=5"></script>
 </body>
 </html>
